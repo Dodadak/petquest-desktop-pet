@@ -1,0 +1,141 @@
+{
+  "walkSpeed" : 88.891537577733786,
+  "cellWidth" : 260,
+  "footPad" : 7,
+  "standHeight" : 172,
+  "tags" : {
+    "IdleFront" : {
+      "duration" : 42,
+      "from" : 0,
+      "to" : 47
+    },
+    "Crash" : {
+      "duration" : 45,
+      "to" : 118,
+      "from" : 99
+    },
+    "ScruffLift" : {
+      "to" : 298,
+      "from" : 275,
+      "duration" : 42
+    },
+    "SitUp" : {
+      "to" : 442,
+      "duration" : 42,
+      "from" : 419
+    },
+    "ScruffHold" : {
+      "duration" : 42,
+      "from" : 299,
+      "to" : 346
+    },
+    "WallDropRight" : {
+      "duration" : 1000,
+      "to" : 274,
+      "from" : 274
+    },
+    "WallBumpRight" : {
+      "duration" : 42,
+      "to" : 236,
+      "from" : 213
+    },
+    "WallHitLeft" : {
+      "to" : 254,
+      "from" : 237,
+      "duration" : 22
+    },
+    "JumpAir" : {
+      "to" : 532,
+      "from" : 527,
+      "duration" : 42
+    },
+    "Brace" : {
+      "to" : 98,
+      "from" : 98,
+      "duration" : 100
+    },
+    "JumpPrep" : {
+      "from" : 515,
+      "to" : 521,
+      "duration" : 42
+    },
+    "Dizzy" : {
+      "duration" : 1000,
+      "from" : 119,
+      "to" : 119
+    },
+    "WallBumpLeft" : {
+      "from" : 189,
+      "duration" : 42,
+      "to" : 212
+    },
+    "HangGrab" : {
+      "to" : 466,
+      "from" : 443,
+      "duration" : 42
+    },
+    "Pat" : {
+      "to" : 188,
+      "duration" : 25,
+      "from" : 141
+    },
+    "JumpLand" : {
+      "from" : 533,
+      "duration" : 42,
+      "to" : 538
+    },
+    "Flail" : {
+      "duration" : 90,
+      "from" : 96,
+      "to" : 97
+    },
+    "SitDown" : {
+      "to" : 370,
+      "from" : 347,
+      "duration" : 42
+    },
+    "WallHitRight" : {
+      "to" : 272,
+      "duration" : 22,
+      "from" : 255
+    },
+    "JumpUp" : {
+      "from" : 522,
+      "to" : 526,
+      "duration" : 42
+    },
+    "WallDropLeft" : {
+      "from" : 273,
+      "to" : 273,
+      "duration" : 1000
+    },
+    "HangUnder" : {
+      "duration" : 42,
+      "from" : 467,
+      "to" : 514
+    },
+    "MoveLeft" : {
+      "to" : 71,
+      "duration" : 42,
+      "from" : 48
+    },
+    "MoveRight" : {
+      "from" : 72,
+      "duration" : 42,
+      "to" : 95
+    },
+    "Recover" : {
+      "from" : 120,
+      "duration" : 30,
+      "to" : 140
+    },
+    "SitIdle" : {
+      "from" : 371,
+      "duration" : 42,
+      "to" : 418
+    }
+  },
+  "frameCount" : 539,
+  "importVersion" : 9,
+  "cellHeight" : 253
+}

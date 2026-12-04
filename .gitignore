@@ -1,0 +1,11 @@
+.DS_Store
+__pycache__/
+
+PetQuest-Mak/build/
+PetQuest-Mak/characters/
+PetQuest-Mak/DLC/
+
+PetQuest-Windows/target/
+PetQuest-Windows/dist/
+PetQuest-Windows/characters/
+PetQuest-Windows/DLC/

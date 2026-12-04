@@ -1,0 +1,140 @@
+{
+  "cellWidth": 260,
+  "cellHeight": 253,
+  "frameCount": 539,
+  "standHeight": 172,
+  "footPad": 7,
+  "walkSpeed": 88.89153757773379,
+  "tags": {
+    "IdleFront": {
+      "from": 0,
+      "to": 47,
+      "duration": 42
+    },
+    "MoveLeft": {
+      "from": 48,
+      "to": 71,
+      "duration": 42
+    },
+    "MoveRight": {
+      "from": 72,
+      "to": 95,
+      "duration": 42
+    },
+    "Flail": {
+      "from": 96,
+      "to": 97,
+      "duration": 90
+    },
+    "Brace": {
+      "from": 98,
+      "to": 98,
+      "duration": 100
+    },
+    "Crash": {
+      "from": 99,
+      "to": 118,
+      "duration": 45
+    },
+    "Dizzy": {
+      "from": 119,
+      "to": 119,
+      "duration": 1000
+    },
+    "Recover": {
+      "from": 120,
+      "to": 140,
+      "duration": 30
+    },
+    "Pat": {
+      "from": 141,
+      "to": 188,
+      "duration": 25
+    },
+    "WallBumpLeft": {
+      "from": 189,
+      "to": 212,
+      "duration": 42
+    },
+    "WallBumpRight": {
+      "from": 213,
+      "to": 236,
+      "duration": 42
+    },
+    "WallHitLeft": {
+      "from": 237,
+      "to": 254,
+      "duration": 22
+    },
+    "WallHitRight": {
+      "from": 255,
+      "to": 272,
+      "duration": 22
+    },
+    "WallDropLeft": {
+      "from": 273,
+      "to": 273,
+      "duration": 1000
+    },
+    "WallDropRight": {
+      "from": 274,
+      "to": 274,
+      "duration": 1000
+    },
+    "ScruffLift": {
+      "from": 275,
+      "to": 298,
+      "duration": 42
+    },
+    "ScruffHold": {
+      "from": 299,
+      "to": 346,
+      "duration": 42
+    },
+    "JumpPrep": {
+      "from": 347,
+      "to": 353,
+      "duration": 42
+    },
+    "JumpUp": {
+      "from": 354,
+      "to": 358,
+      "duration": 42
+    },
+    "JumpAir": {
+      "from": 359,
+      "to": 364,
+      "duration": 42
+    },
+    "JumpLand": {
+      "from": 365,
+      "to": 370,
+      "duration": 42
+    },
+    "HangGrab": {
+      "from": 371,
+      "to": 394,
+      "duration": 42
+    },
+    "HangUnder": {
+      "from": 395,
+      "to": 442,
+      "duration": 42
+    },
+    "SitDown": {
+      "from": 443,
+      "to": 466,
+      "duration": 42
+    },
+    "SitIdle": {
+      "from": 467,
+      "to": 514,
+      "duration": 42
+    },
+    "SitUp": {
+      "from": 515,
+      "to": 538,
+      "duration": 42
+    }
+  }
+}
