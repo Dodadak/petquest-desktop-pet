@@ -240,6 +240,7 @@ This repository ships with the base character only.
 │   │   ├── Importer.swift     # Aseprite → PetQuest sprite converter
 │   │   └── DLCPack.swift      # encrypted asset pack reader
 │   ├── Resources/             # base character + app icon
+│   ├── characters/            # drop your characters here (dev build)
 │   ├── art/                   # base character source (.aseprite)
 │   ├── tools/                 # helper scripts
 │   └── build.sh
@@ -254,6 +255,7 @@ This repository ships with the base character only.
     │   ├── aseprite.rs        # native .aseprite parser
     │   ├── importer.rs        # sprite converter (same output as macOS)
     │   └── ...
+    ├── characters/            # drop your characters here (dev build)
     ├── assets/                # base character + icon
     ├── installer/             # Inno Setup script
     ├── tests/fixtures/

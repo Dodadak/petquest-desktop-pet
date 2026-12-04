@@ -2,10 +2,12 @@
 __pycache__/
 
 PetQuest-Mak/build/
-PetQuest-Mak/characters/
+PetQuest-Mak/characters/*
+!PetQuest-Mak/characters/README.md
 PetQuest-Mak/DLC/
 
 PetQuest-Windows/target/
 PetQuest-Windows/dist/
-PetQuest-Windows/characters/
+PetQuest-Windows/characters/*
+!PetQuest-Windows/characters/README.md
 PetQuest-Windows/DLC/

@@ -238,6 +238,7 @@ cargo test
 │   │   ├── Importer.swift     # Aseprite → PetQuest 그림 변환
 │   │   └── DLCPack.swift      # 암호화된 그림 묶음 읽기
 │   ├── Resources/             # 기본 캐릭터 + 앱 아이콘
+│   ├── characters/            # 여기에 캐릭터 파일 넣기 (직접 빌드 시)
 │   ├── art/                   # 기본 캐릭터 원본 (.aseprite)
 │   ├── tools/                 # 보조 스크립트
 │   └── build.sh
@@ -252,6 +253,7 @@ cargo test
     │   ├── aseprite.rs        # .aseprite 파일 직접 해석
     │   ├── importer.rs        # 그림 변환 (macOS와 같은 결과)
     │   └── ...
+    ├── characters/            # 여기에 캐릭터 파일 넣기 (직접 빌드 시)
     ├── assets/                # 기본 캐릭터 + 아이콘
     ├── installer/             # Inno Setup 스크립트
     ├── tests/fixtures/

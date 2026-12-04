@@ -240,6 +240,7 @@ cargo test
 │   │   ├── Importer.swift     # Aseprite → PetQuest 精灵转换
 │   │   └── DLCPack.swift      # 读取加密素材包
 │   ├── Resources/             # 基础角色 + 应用图标
+│   ├── characters/            # 把角色文件放这里（自行构建时）
 │   ├── art/                   # 基础角色源文件（.aseprite）
 │   ├── tools/                 # 辅助脚本
 │   └── build.sh
@@ -254,6 +255,7 @@ cargo test
     │   ├── aseprite.rs        # 原生 .aseprite 解析
     │   ├── importer.rs        # 精灵转换（与 macOS 输出一致）
     │   └── ...
+    ├── characters/            # 把角色文件放这里（自行构建时）
     ├── assets/                # 基础角色 + 图标
     ├── installer/             # Inno Setup 脚本
     ├── tests/fixtures/
