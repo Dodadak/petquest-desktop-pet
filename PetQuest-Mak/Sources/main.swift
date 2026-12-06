@@ -225,6 +225,14 @@ final class PetView: NSView {
     var face: String?
     var faceTimer: CGFloat = 0
     var faceAge: CGFloat = 0
+    var note: String?
+    var noteTimer: CGFloat = 0
+
+    func showNote(_ text: String?, for seconds: CGFloat) {
+        note = text
+        noteTimer = text == nil ? 0 : seconds
+        needsDisplay = true
+    }
 
     init(frame: NSRect, sprite: Sprite) {
         self.sprite = sprite
@@ -272,7 +280,7 @@ final class PetView: NSView {
     private var drawnKey: DrawKey?
 
     func redrawIfChanged() {
-        let moving = blend < 1 || heartTimer > 0 || (face != nil && faceTimer > 0)
+        let moving = blend < 1 || heartTimer > 0 || (face != nil && faceTimer > 0) || noteTimer > 0
             || [.sleep, .hang, .dizzy].contains(state) || (state == .dragged && sprite.info.tags["ScruffHold"] == nil)
         let key = moving ? nil : DrawKey(frame: currentFrame, state: state, height: heightAboveGround,
                                          squashX: squashX, squashY: squashY, mirrored: mirrored)
@@ -383,6 +391,20 @@ final class PetView: NSView {
                 .font: NSFont.systemFont(ofSize: 20),
                 .foregroundColor: NSColor.systemPink.withAlphaComponent(min(1, heartTimer)),
             ]).draw(at: NSPoint(x: bounds.midX - 44, y: top - 18 + rise))
+        }
+
+        if let note, noteTimer > 0 {
+            let text = NSAttributedString(string: note, attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                .foregroundColor: NSColor.white,
+            ])
+            let s = text.size()
+            let bob = noteTimer.isInfinite ? sin(time * 4) * 1.5 : 0
+            let box = NSRect(x: bounds.midX - s.width / 2 - 7, y: min(top + 6, bounds.maxY - s.height - 6) + bob,
+                             width: s.width + 14, height: s.height + 4)
+            NSColor(white: 0.1, alpha: 0.75 * min(1, noteTimer)).setFill()
+            NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2).fill()
+            text.draw(at: NSPoint(x: box.minX + 7, y: box.minY + 2))
         }
 
         if let face, faceTimer > 0, let img = sprite.faces[face] {
@@ -903,6 +925,7 @@ final class PetController {
 
         if view.heartTimer > 0 { view.heartTimer -= dt }
         if view.faceTimer > 0 { view.faceTimer -= dt; view.faceAge += dt }
+        if view.noteTimer > 0 && view.noteTimer.isFinite { view.noteTimer -= dt }
         fallTop = state == .falling ? max(fallTop, pos.y) : pos.y
         if menuOpen && state == .idle { stateTimer = max(stateTimer, 0.5) }
 
@@ -1473,6 +1496,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DropRing.shared.pets = { [weak self] in self?.pets ?? [] }
+        DropRing.shared.start()
         #if CAT_ACTIONS
         registerCatActions()
         #endif

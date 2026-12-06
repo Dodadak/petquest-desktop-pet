@@ -28,6 +28,7 @@ It walks around, climbs onto your windows, naps on the edges — and politely ge
 | 🖐️ **Hands-on** | Click to pat (💗), grab it by the scruff, toss it across the screen — it bonks off walls and gets dizzy after a big fall |
 | ⌨️ **Stays out of your way** | Fades while you type and steps away from the text field you're using. Transparent pixels are click-through, and it never steals focus |
 | 🎨 **Bring your own character** | Import any Aseprite file or sprite sheet — drop it in a folder and it shows up |
+| 🔄 **File converter** | Drag a file onto your pet, pick a format from the ring, done — images, videos to GIF, documents to PDF, background removal |
 | 👯 **Make friends** | Run several pets at once and swap characters any time |
 | 🖥️ **Multi-monitor & HiDPI** | Per-monitor scaling, works across displays and taskbar positions |
 | 🪶 **Lightweight** | Native code, no browser engine, no runtime. One ~6 MB `.exe` on Windows |
@@ -156,6 +157,31 @@ If something's wrong (a required tag is missing, frame sizes differ, the drawing
 
 ---
 
+## 🔄 File Converter
+
+<img src="docs/images/file-converter.png" alt="File converter ring" width="420">
+
+Drag any file **close to your pet** and a ring pops up with the formats it can become.
+Move the mouse to a format and let go — the pet converts it and shows the new file in Finder / Explorer.
+
+- Saved **next to the original** as a new file (`photo.png` → `photo.jpg`). The original is never touched.
+- Release in the middle or move away to cancel.
+- Drop several files at once to convert them all.
+
+| From | To | macOS | Windows |
+|---|---|:---:|:---:|
+| Images (png, jpg, heic, webp, gif, tiff, bmp) | PNG · JPG · GIF · TIFF · BMP | ✅ | ✅ |
+| | HEIC | ✅ | |
+| | PDF | ✅ | ✅ |
+| | Background removal (transparent PNG) | ✅ *(macOS 14+)* | |
+| Videos (mp4, mov, m4v) | GIF *(first 10 s, 480 px)* | ✅ | ✅ |
+| Documents | PDF | txt · md · rtf · html · doc · docx · odt | txt · md |
+| MuseScore (`.mscz`) | PDF | ✅ *(needs MuseScore)* | ✅ *(needs MuseScore)* |
+
+> On Windows the ring opens when the file touches the pet itself.
+
+---
+
 ## 🛠️ Build from Source
 
 <details>
@@ -238,6 +264,7 @@ This repository ships with the base character only.
 │   ├── Sources/
 │   │   ├── main.swift         # app, pet behavior, windows, menus
 │   │   ├── Importer.swift     # Aseprite → PetQuest sprite converter
+│   │   ├── Converter.swift    # file converter + drop ring
 │   │   └── DLCPack.swift      # encrypted asset pack reader
 │   ├── Resources/             # base character + app icon
 │   ├── characters/            # drop your characters here (dev build)
@@ -254,6 +281,8 @@ This repository ships with the base character only.
     │   ├── window_scan.rs     # other windows, monitors, typing detection
     │   ├── aseprite.rs        # native .aseprite parser
     │   ├── importer.rs        # sprite converter (same output as macOS)
+    │   ├── convert*.rs        # file converter (GIF/PDF writers, WIC, Media Foundation)
+    │   ├── ring.rs            # drop ring + drag & drop
     │   └── ...
     ├── characters/            # drop your characters here (dev build)
     ├── assets/                # base character + icon

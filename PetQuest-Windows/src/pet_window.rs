@@ -175,6 +175,7 @@ impl Drop for PetWindow {
                 let _ = DeleteObject(self.dib);
             }
             let _ = DeleteDC(self.mem_dc);
+            let _ = windows::Win32::System::Ole::RevokeDragDrop(self.hwnd);
             let _ = DestroyWindow(self.hwnd);
         }
     }

@@ -2,6 +2,7 @@
 
 mod aseprite;
 mod characters;
+mod convert;
 mod dlc;
 mod geom;
 mod importer;
@@ -11,7 +12,11 @@ mod sprite;
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]
+mod convert_win;
+#[cfg(windows)]
 mod menu;
+#[cfg(windows)]
+mod ring;
 #[cfg(windows)]
 mod pet_window;
 #[cfg(windows)]

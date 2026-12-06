@@ -17,6 +17,9 @@ miniz_oxide = "0.8"
 aes-gcm = "0.10"
 lz4_flex = { version = "0.11", default-features = false, features = ["safe-encode", "safe-decode"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.58"
+
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.58"
 features = [
@@ -39,6 +42,14 @@ features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Controls_Dialogs",
     "Foundation_Numerics",
+    "Win32_Graphics_Imaging",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_System_Memory",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_Storage_Xps",
+    "implement",
 ]
 
 [build-dependencies]

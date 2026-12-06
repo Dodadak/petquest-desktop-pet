@@ -282,7 +282,7 @@ impl Pet {
     fn top_offset(&self, tag: &str) -> f64 {
         self.top_offset_frame(self.sprite.tag(tag).map_or(0, |t| t.from))
     }
-    fn head_top(&self) -> f64 {
+    pub fn head_top(&self) -> f64 {
         self.top_offset_frame(self.current_frame())
     }
 

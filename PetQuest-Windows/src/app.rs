@@ -12,6 +12,8 @@ use crate::menu::{self, Action, MenuInfo};
 use crate::pet::{Env, Pet};
 use crate::pet_window::{self, PetWindow};
 use crate::render::Renderer;
+use crate::ring::{self, DropEvent, Overlay, Ring};
+use crate::convert::Target;
 use crate::settings;
 use crate::sprite::Sprite;
 use crate::tray::{self, Tray, WM_TRAY};
@@ -36,6 +38,7 @@ const TIMER_TICK: usize = 1;
 const TIMER_SYNC: usize = 2;
 const TIMER_TOP: usize = 3;
 const WM_IMPORT_DONE: u32 = WM_APP + 2;
+const WM_CONVERT_DONE: u32 = WM_APP + 3;
 
 static MAIN_PNG: &[u8] = include_bytes!("../assets/main.png");
 static MAIN_JSON: &[u8] = include_bytes!("../assets/main.json");
@@ -45,6 +48,17 @@ struct Host {
     id: u64,
     pet: Pet,
     win: PetWindow,
+}
+
+struct ConvertDone {
+    pet: u64,
+    results: Vec<Result<PathBuf, String>>,
+}
+
+struct Note {
+    overlay: Overlay,
+    text: String,
+    until: f64,
 }
 
 struct ImportDone {
@@ -110,12 +124,17 @@ struct App {
     syncing: HashSet<String>,
     failed: HashMap<String, SystemTime>,
     draw_error_logged: bool,
+    ring_win: Option<Overlay>,
+    ring: Option<Ring>,
+    ring_files: Vec<PathBuf>,
+    notes: HashMap<u64, Note>,
 }
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
 static DONE: Mutex<Vec<ImportDone>> = Mutex::new(Vec::new());
+static CONVERTED: Mutex<Vec<ConvertDone>> = Mutex::new(Vec::new());
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
 fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -192,7 +211,19 @@ pub fn run() -> Result<(), String> {
             syncing: HashSet::new(),
             failed: HashMap::new(),
             draw_error_logged: false,
+            ring_win: None,
+            ring: None,
+            ring_files: Vec::new(),
+            notes: HashMap::new(),
         };
+        if let Err(e) = windows::Win32::System::Ole::OleInitialize(None) {
+            settings::log(&format!("OLE를 시작하지 못함: {e}"));
+        }
+        ring::register_class();
+        app.ring_win = Overlay::new().ok();
+        if let Some(w) = &app.ring_win {
+            ring::accept_drops(w.hwnd, ring::RingDrop.into());
+        }
         app.titles = app.dlc_files.data("characters/names.json").and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
         app.refresh_env(true);
         app.remove_old_dlc_copies();
@@ -333,6 +364,7 @@ impl App {
             }
         };
         let pet = Pet::new(character, sprite, &self.env(pet_window::cursor()), feet_at, seed());
+        ring::accept_drops(win.hwnd, ring::PetDrop(id).into());
         self.pets.push(Host { id, pet, win });
         Some(self.pets.len() - 1)
     }
@@ -367,6 +399,10 @@ impl App {
             h.win.set_click_through(!(over || h.pet.dragging));
         }
         self.pets.retain(|h| !h.pet.faded_out());
+        self.update_notes(t);
+        if self.ring.is_some() && unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x01) } as u16 & 0x8000 == 0 {
+            self.close_ring();
+        }
         #[cfg(cat_interactions)]
         {
             let mut d = std::mem::take(&mut self.interactions);
@@ -397,6 +433,13 @@ impl App {
     fn keep_on_top(&self) {
         for h in &self.pets {
             h.win.keep_on_top();
+        }
+        if self.ring.is_some() {
+            if let Some(w) = &self.ring_win {
+                unsafe {
+                    let _ = SetWindowPos(w.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+                }
+            }
         }
     }
 
@@ -622,6 +665,153 @@ impl App {
         None
     }
 
+    fn dpi_scale(hwnd: HWND) -> f64 {
+        (unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) } as f64 / 96.0).max(1.0)
+    }
+
+    fn show_note(&mut self, pet: u64, text: &str, seconds: f64) {
+        let Some(h) = self.pets.iter().find(|h| h.id == pet) else { return };
+        let k = Self::dpi_scale(h.win.hwnd);
+        if !self.notes.contains_key(&pet) {
+            let Ok(overlay) = Overlay::new() else { return };
+            self.notes.insert(pet, Note { overlay, text: String::new(), until: 0.0 });
+        }
+        let note = self.notes.get_mut(&pet).unwrap();
+        note.until = now() + seconds;
+        if note.text != text {
+            note.text = text.to_string();
+            ring::draw_note(&mut note.overlay, text, k);
+            note.overlay.at = (i32::MIN, i32::MIN);
+        }
+        self.update_notes(now());
+    }
+
+    fn update_notes(&mut self, t: f64) {
+        let pets = &self.pets;
+        self.notes.retain(|id, note| {
+            let Some(h) = pets.iter().find(|h| h.id == *id) else { return false };
+            if t > note.until {
+                note.overlay.hide();
+                return true;
+            }
+            let x = (h.pet.pos.x + h.pet.width / 2.0).round() as i32 - note.overlay.w / 2;
+            let y = (-(h.pet.pos.y + h.pet.head_top())).round() as i32 - note.overlay.h - 6;
+            if note.overlay.at == (i32::MIN, i32::MIN) {
+                note.overlay.present(x, y);
+            } else {
+                note.overlay.move_to(x, y);
+            }
+            true
+        });
+    }
+
+    fn open_ring(&mut self, pet: u64, files: Vec<PathBuf>) {
+        if self.ring.is_some() {
+            return;
+        }
+        let targets = crate::convert_win::options(&files[0]);
+        if targets.is_empty() {
+            self.show_note(pet, "바꿀 수 없는 파일이에요", 2.0);
+            return;
+        }
+        let Some(h) = self.pets.iter_mut().find(|h| h.id == pet) else { return };
+        let r = h.pet.sprite_rect();
+        let center = ((h.pet.pos.x + r.x + r.w / 2.0).round() as i32, (-(h.pet.pos.y + r.y + r.h / 2.0)).round() as i32);
+        let k = Self::dpi_scale(h.win.hwnd);
+        h.pet.set_menu_open(true);
+        let ring = Ring { pet, targets, selected: None, center, k };
+        if let Some(w) = self.ring_win.as_mut() {
+            ring.draw(w);
+        }
+        self.ring = Some(ring);
+        self.ring_files = files;
+    }
+
+    fn close_ring(&mut self) {
+        if let Some(r) = self.ring.take() {
+            if let Some(h) = self.pets.iter_mut().find(|h| h.id == r.pet) {
+                h.pet.set_menu_open(false);
+            }
+        }
+        if let Some(w) = self.ring_win.as_mut() {
+            w.hide();
+        }
+        self.ring_files.clear();
+    }
+
+    fn ring_hover(&mut self, x: i32, y: i32) -> bool {
+        let (Some(ring), Some(w)) = (self.ring.as_mut(), self.ring_win.as_mut()) else { return false };
+        let slot = ring.slot_at(x, y);
+        if slot != ring.selected {
+            ring.selected = slot;
+            ring.draw(w);
+        }
+        slot.is_some()
+    }
+
+    fn ring_leave(&mut self) {
+        let mut p = POINT::default();
+        unsafe {
+            let _ = GetCursorPos(&mut p);
+        }
+        if self.ring.as_ref().is_some_and(|r| !r.contains(p.x, p.y)) {
+            self.close_ring();
+        }
+    }
+
+    fn ring_drop(&mut self, x: i32, y: i32, files: Vec<PathBuf>) -> bool {
+        let chosen = self.ring.as_ref().and_then(|r| r.slot_at(x, y).map(|i| (r.pet, r.targets[i])));
+        let files = if files.is_empty() { std::mem::take(&mut self.ring_files) } else { files };
+        self.close_ring();
+        let Some((pet, target)) = chosen else { return false };
+        self.start_convert(pet, target, files);
+        true
+    }
+
+    fn start_convert(&mut self, pet: u64, target: Target, files: Vec<PathBuf>) {
+        let jobs: Vec<PathBuf> = files.into_iter().filter(|f| crate::convert_win::options(f).contains(&target)).collect();
+        if jobs.is_empty() {
+            return;
+        }
+        if let Some(h) = self.pet_mut(pet) {
+            h.pet.set_menu_open(true);
+        }
+        self.show_note(pet, "변환 중…", f64::INFINITY);
+        let main = self.main.0 as isize;
+        std::thread::spawn(move || {
+            crate::convert_win::init_thread();
+            let results = jobs.iter().map(|f| crate::convert_win::run(f, target)).collect();
+            if let Ok(mut q) = CONVERTED.lock() {
+                q.push(ConvertDone { pet, results });
+            }
+            unsafe {
+                let _ = PostMessageW(HWND(main as *mut _), WM_CONVERT_DONE, WPARAM(0), LPARAM(0));
+            }
+        });
+    }
+
+    fn finish_convert(&mut self, done: ConvertDone) {
+        if let Some(h) = self.pet_mut(done.pet) {
+            h.pet.set_menu_open(false);
+        }
+        let ok: Vec<&PathBuf> = done.results.iter().filter_map(|r| r.as_ref().ok()).collect();
+        for e in done.results.iter().filter_map(|r| r.as_ref().err()) {
+            settings::log(&format!("변환 실패: {e}"));
+        }
+        if let Some(first) = ok.first() {
+            if let Some(n) = self.notes.get_mut(&done.pet) {
+                n.until = 0.0;
+            }
+            if let Some(h) = self.pet_mut(done.pet) {
+                h.pet.heart_timer = 1.5;
+            }
+            crate::convert_win::reveal(first);
+        } else {
+            let reason = done.results.iter().find_map(|r| r.as_ref().err().cloned()).unwrap_or_else(|| "변환 실패".into());
+            self.show_note(done.pet, &reason, 4.0);
+        }
+    }
+
     fn remove_character(&mut self, name: &str) {
         self.pets.retain(|h| h.pet.character != name);
         self.sprites.remove(name);
@@ -703,6 +893,29 @@ fn open_file_dialog(owner: HWND) -> Option<PathBuf> {
     Path::new(&path).is_file().then_some(path)
 }
 
+pub fn drop_event(e: DropEvent) -> bool {
+    with_app(|a| match e {
+        DropEvent::EnterPet(pet, files) => {
+            a.open_ring(pet, files);
+            false
+        }
+        DropEvent::Hover(x, y) => a.ring_hover(x, y),
+        DropEvent::Leave => {
+            a.ring_leave();
+            false
+        }
+        DropEvent::Drop(x, y, files) => a.ring_drop(x, y, files),
+    })
+    .unwrap_or(false)
+}
+
+fn handle_convert_done() {
+    let items: Vec<ConvertDone> = CONVERTED.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
+    for item in items {
+        with_app(|a| a.finish_convert(item));
+    }
+}
+
 fn handle_import_done() {
     let items: Vec<ImportDone> = DONE.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
     for item in items {
@@ -738,6 +951,10 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
         }
         WM_IMPORT_DONE => {
             handle_import_done();
+            LRESULT(0)
+        }
+        WM_CONVERT_DONE => {
+            handle_convert_done();
             LRESULT(0)
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {

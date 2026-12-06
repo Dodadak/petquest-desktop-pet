@@ -28,6 +28,7 @@
 | 🖐️ **亲手互动** | 点击摸摸头（💗），拎起后颈，一把扔出去——撞墙会弹开，从高处摔下会头晕 |
 | ⌨️ **不打扰你** | 打字时变透明，并主动避开你正在使用的输入框。透明区域可点击穿透，也不会抢走焦点 |
 | 🎨 **导入自己的角色** | 把 Aseprite 文件或精灵图放进文件夹就能添加 |
+| 🔄 **文件转换器** | 把文件拖给角色，在圆环里选格式就完成——图片格式、视频 → GIF、文档 → PDF、抠图 |
 | 👯 **呼朋唤友** | 同时召唤多只，随时更换角色 |
 | 🖥️ **多显示器 · 高分屏** | 支持每台显示器独立缩放、多屏幕以及不同的任务栏位置 |
 | 🪶 **轻量** | 原生代码，无浏览器内核、无运行时。Windows 版只有一个约 6 MB 的 `.exe` |
@@ -156,6 +157,31 @@
 
 ---
 
+## 🔄 文件转换器
+
+<img src="docs/images/file-converter.png" alt="文件转换圆环菜单" width="420">
+
+把文件 **拖到角色附近**，会弹出一个圆环，显示可以转换的格式。
+把鼠标移到想要的格式上松开，角色就会完成转换，并在 访达 / 资源管理器 中显示新文件。
+
+- 在 **原文件旁边** 保存为新文件（`照片.png` → `照片.jpg`），原文件不会改动。
+- 在中间松开或移出圆环即可取消。
+- 一次拖入多个文件会全部转换。
+
+| 原文件 | 目标格式 | macOS | Windows |
+|---|---|:---:|:---:|
+| 图片（png、jpg、heic、webp、gif、tiff、bmp） | PNG · JPG · GIF · TIFF · BMP | ✅ | ✅ |
+| | HEIC | ✅ | |
+| | PDF | ✅ | ✅ |
+| | 抠图（透明背景 PNG） | ✅ *（macOS 14 及以上）* | |
+| 视频（mp4、mov、m4v） | GIF *（前 10 秒，480px）* | ✅ | ✅ |
+| 文档 | PDF | txt · md · rtf · html · doc · docx · odt | txt · md |
+| MuseScore 乐谱（`.mscz`） | PDF | ✅ *（需要 MuseScore）* | ✅ *（需要 MuseScore）* |
+
+> 在 Windows 上，文件需要直接碰到角色才会弹出圆环。
+
+---
+
 ## 🛠️ 从源码构建
 
 <details>
@@ -238,6 +264,7 @@ cargo test
 │   ├── Sources/
 │   │   ├── main.swift         # 应用、角色行为、窗口、菜单
 │   │   ├── Importer.swift     # Aseprite → PetQuest 精灵转换
+│   │   ├── Converter.swift    # 文件转换器 + 圆环菜单
 │   │   └── DLCPack.swift      # 读取加密素材包
 │   ├── Resources/             # 基础角色 + 应用图标
 │   ├── characters/            # 把角色文件放这里（自行构建时）
@@ -254,6 +281,8 @@ cargo test
     │   ├── window_scan.rs     # 其他窗口 · 显示器 · 打字检测
     │   ├── aseprite.rs        # 原生 .aseprite 解析
     │   ├── importer.rs        # 精灵转换（与 macOS 输出一致）
+    │   ├── convert*.rs        # 文件转换器（GIF/PDF 写入、WIC、Media Foundation）
+    │   ├── ring.rs            # 圆环菜单 + 拖放
     │   └── ...
     ├── characters/            # 把角色文件放这里（自行构建时）
     ├── assets/                # 基础角色 + 图标
