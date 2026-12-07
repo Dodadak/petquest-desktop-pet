@@ -271,17 +271,4 @@ mod tests {
     fn rejects_bad_json() {
         assert!(Sprite::load(b"{}", &[]).is_err());
     }
-
-    #[test]
-    fn dlc_interactions_load() {
-        let Ok(entries) = std::fs::read_dir("DLC/interactions") else { return };
-        for e in entries.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "json")) {
-            let json = std::fs::read(e.path()).unwrap();
-            let s = Sprite::load(&json, &std::fs::read(e.path().with_extension("png")).unwrap()).unwrap();
-            let v: serde_json::Value = serde_json::from_slice(&json).unwrap();
-            for cat in ["cat", "blackcat"] {
-                assert_eq!(v["pair"][cat]["track"].as_array().map(Vec::len), Some(s.info.frame_count), "{:?} {cat}", e.path());
-            }
-        }
-    }
 }

@@ -115,9 +115,9 @@ mod tests {
 
     #[test]
     fn unique_names() {
-        let taken = vec!["main".to_string(), "cat".to_string(), "cat 2".to_string()];
+        let taken = vec!["main".to_string(), "fox".to_string(), "fox 2".to_string()];
         assert_eq!(unique_name("dog", &taken), "dog");
-        assert_eq!(unique_name("Cat", &taken), "Cat 3");
+        assert_eq!(unique_name("Fox", &taken), "Fox 3");
         assert_eq!(unique_name("..a/b", &taken), "ab");
         assert_eq!(unique_name("  ", &taken), "캐릭터");
     }

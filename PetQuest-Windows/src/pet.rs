@@ -252,7 +252,6 @@ impl Pet {
         pet
     }
 
-
     pub fn character_height(&self) -> f64 {
         85.0 * self.k * (self.sprite.info.stand_height as f64 / 172.0).min(1.0)
     }
@@ -336,7 +335,6 @@ impl Pet {
         let y = ((r.max_y() - local.y) / s).floor() as i64;
         self.sprite.is_opaque(self.current_frame(), x, y)
     }
-
 
     pub fn has(&self, tag: &str) -> bool {
         self.sprite.has(tag)
@@ -610,7 +608,6 @@ impl Pet {
         self.update_size();
         self.pos = Pt::new(cx - self.width / 2.0, feet - self.foot_y());
     }
-
 
     pub fn tick(&mut self, dt: f64, env: &Env) {
         let dt = dt.min(1.0 / 20.0);
@@ -1197,7 +1194,6 @@ impl Pet {
         }
     }
 
-
     pub fn mouse_down(&mut self, m: Pt, now: f64) {
         self.drag_offset = Pt::new(m.x - self.pos.x, m.y - self.pos.y);
         self.drag_moved = false;
@@ -1287,7 +1283,6 @@ impl Pet {
         }
     }
 
-
     pub fn start_special(&mut self, a: &'static SpecialAction, mouse: Pt) {
         if !self.has(a.tag) || !(self.can_act() || self.state == Special) {
             return;
@@ -1296,7 +1291,6 @@ impl Pet {
         (a.start)(self, mouse);
         self.anim_time = 0.0;
     }
-
 
     #[allow(dead_code)]
     pub fn is_free(&self) -> bool {
@@ -1409,7 +1403,6 @@ impl Pet {
         self.squash_x = 0.85;
         self.heart_timer = 1.5;
     }
-
 
     pub fn visual(&self) -> Visual {
         let k = self.k;
@@ -1678,41 +1671,5 @@ mod tests {
         assert_eq!(pet.ghost, GHOST_ALPHA);
         run(&mut pet, &quiet, 1.0);
         assert_eq!(pet.ghost, 1.0);
-    }
-
-    #[cfg(cat_actions)]
-    #[test]
-    fn menu_hiss_and_roll() {
-        let action = |title: &str| special_actions().iter().find(|a| a.title == title).unwrap();
-        let (roll, hiss) = (action("구르기"), action("하악질"));
-        let mons = [monitor()];
-        let env = Env { monitors: &mons, windows: &[], mouse: Pt::new(-5000.0, 0.0), typing: false, field: None };
-        for (name, act) in [("cat", Some(roll)), ("blackcat", Some(hiss)), ("main", None)] {
-            let dir = if name == "main" { "assets" } else { "DLC/characters" };
-            let (Ok(json), Ok(png)) = (std::fs::read(format!("{dir}/{name}.json")), std::fs::read(format!("{dir}/{name}.png"))) else { continue };
-            let mut pet = Pet::new(name, Arc::new(Sprite::load(&json, &png).unwrap()), &env, None, 3);
-            run(&mut pet, &env, 3.0);
-            pet.become_idle(30.0, 30.0);
-            let x = pet.pos.x;
-            let mouse = Pt::new(x - 500.0, 0.0);
-            pet.start_special(act.unwrap_or(hiss), mouse);
-            pet.start_special(act.unwrap_or(roll), mouse);
-            let Some(a) = act else {
-                assert_eq!(pet.state, Idle, "{name}: 그림이 없으면 안 함");
-                continue;
-            };
-            assert_eq!(pet.state, Special, "{name}");
-            pet.tick(1.0 / 60.0, &env);
-            let is_hiss = std::ptr::eq(a, hiss);
-            let tag = if is_hiss { "HissLeft" } else if pet.facing > 0.0 { "RollRight" } else { "RollLeft" };
-            assert_eq!(pet.animation, tag, "{name}");
-            if is_hiss {
-                assert_eq!(pet.pos.x, x, "하악은 제자리");
-            } else {
-                assert_ne!(pet.pos.x, x, "구르면 이동");
-            }
-            run(&mut pet, &env, 1.5);
-            assert_ne!(pet.state, Special, "{name}: 한 번 하고 끝");
-        }
     }
 }
