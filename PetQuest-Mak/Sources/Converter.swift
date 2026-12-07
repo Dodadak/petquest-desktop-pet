@@ -2,12 +2,14 @@ import AppKit
 import AVFoundation
 import CoreImage
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 import Vision
 
 struct ConvertOption {
     let title: String
     let run: (URL) throws -> URL
+    var onMain = false
 }
 
 struct ConvertError: LocalizedError {
@@ -20,6 +22,12 @@ enum Converter {
     static let videoExts: Set<String> = ["mp4", "mov", "m4v"]
     static let docExts: Set<String> = ["txt", "md", "rtf", "rtfd", "html", "htm", "doc", "docx", "odt"]
     static let scoreExts: Set<String> = ["mscz", "mscx"]
+    // LibreOffice handles these; old HWP 97 only, newer HWP fails with a message.
+    static let officeOutputs: [(Set<String>, [String])] = [
+        (["doc", "docx", "odt", "rtf", "hwp"], ["pdf", "docx", "txt"]),
+        (["xls", "xlsx", "ods", "csv"], ["pdf", "xlsx", "csv"]),
+        (["ppt", "pptx", "odp"], ["pdf", "pptx"]),
+    ]
     static let imageOutputs: [(String, UTType, Bool)] = [
         ("PNG", .png, false), ("JPG", .jpeg, true), ("HEIC", .heic, false),
         ("GIF", .gif, false), ("TIFF", .tiff, false), ("BMP", .bmp, true),
@@ -33,11 +41,20 @@ enum Converter {
                 ConvertOption(title: name) { try convertImage($0, to: type, ext: name.lowercased(), flatten: flat) }
             }
             list.append(ConvertOption(title: "PDF", run: imageToPDF))
-            if #available(macOS 14, *) { list.append(ConvertOption(title: "누끼", run: removeBackground)) }
+            if #available(macOS 14, *) { list.append(ConvertOption(title: "Remove BG", run: removeBackground)) }
             return list
         }
         if videoExts.contains(ext) { return [ConvertOption(title: "GIF", run: videoToGIF)] }
-        if docExts.contains(ext) { return [ConvertOption(title: "PDF", run: documentToPDF)] }
+        if ext == "pdf" {
+            var list = [ConvertOption(title: "PNG", run: pdfToPNG), ConvertOption(title: "TXT", run: pdfToText)]
+            if libreOffice != nil { list.insert(ConvertOption(title: "DOCX") { try office($0, to: "docx") }, at: 0) }
+            if audiveris != nil, museScore != nil { list.append(ConvertOption(title: "MSCZ", run: pdfToScore)) }
+            return list
+        }
+        if libreOffice != nil, let outs = officeOutputs.first(where: { $0.0.contains(ext) })?.1 {
+            return outs.filter { $0 != ext }.map { out in ConvertOption(title: out.uppercased()) { try office($0, to: out) } }
+        }
+        if docExts.contains(ext) { return [ConvertOption(title: "PDF", run: documentToPDF, onMain: true)] }
         if scoreExts.contains(ext), museScore != nil { return [ConvertOption(title: "PDF", run: scoreToPDF)] }
         return []
     }
@@ -60,7 +77,7 @@ enum Converter {
     static func loadImage(_ url: URL) throws -> CGImage {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else {
-            throw ConvertError("이미지를 읽지 못했어요.")
+            throw ConvertError(L("이미지를 읽지 못했어요."))
         }
         let w = props[kCGImagePropertyPixelWidth] as? Int ?? 0
         let h = props[kCGImagePropertyPixelHeight] as? Int ?? 0
@@ -70,7 +87,7 @@ enum Converter {
             kCGImageSourceThumbnailMaxPixelSize: max(w, h, 1),
         ]
         guard let img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
-            throw ConvertError("이미지를 읽지 못했어요.")
+            throw ConvertError(L("이미지를 읽지 못했어요."))
         }
         return img
     }
@@ -87,10 +104,10 @@ enum Converter {
     static func write(_ img: CGImage, to out: URL, type: UTType) throws {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else {
-            throw ConvertError("\(type.preferredFilenameExtension ?? "") 파일을 만들 수 없어요.")
+            throw ConvertError(L("{} 파일을 만들 수 없어요.", type.preferredFilenameExtension ?? ""))
         }
         CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
-        guard CGImageDestinationFinalize(dest) else { throw ConvertError("이 이미지는 너무 커서 바꿀 수 없어요.") }
+        guard CGImageDestinationFinalize(dest) else { throw ConvertError(L("이 이미지는 너무 커서 바꿀 수 없어요.")) }
         try data.write(to: out)
     }
 
@@ -105,7 +122,7 @@ enum Converter {
         let img = try loadImage(src)
         let out = output(for: src, ext: "pdf")
         var box = CGRect(x: 0, y: 0, width: img.width, height: img.height)
-        guard let ctx = CGContext(out as CFURL, mediaBox: &box, nil) else { throw ConvertError("PDF를 만들 수 없어요.") }
+        guard let ctx = CGContext(out as CFURL, mediaBox: &box, nil) else { throw ConvertError(L("PDF를 만들 수 없어요.")) }
         ctx.beginPDFPage(nil)
         ctx.draw(img, in: box)
         ctx.endPDFPage()
@@ -120,12 +137,12 @@ enum Converter {
         let handler = VNImageRequestHandler(cgImage: img)
         try handler.perform([request])
         guard let result = request.results?.first, !result.allInstances.isEmpty else {
-            throw ConvertError("사진에서 사람이나 물건을 찾지 못했어요.")
+            throw ConvertError(L("사진에서 사람이나 물건을 찾지 못했어요."))
         }
         let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler, croppedToInstancesExtent: false)
         let ci = CIImage(cvPixelBuffer: buffer)
-        guard let cut = CIContext().createCGImage(ci, from: ci.extent) else { throw ConvertError("누끼를 만들지 못했어요.") }
-        let out = output(for: src, ext: "png", suffix: "_누끼")
+        guard let cut = CIContext().createCGImage(ci, from: ci.extent) else { throw ConvertError(L("배경을 지우지 못했어요.")) }
+        let out = output(for: src, ext: "png", suffix: "_nobg")
         try write(cut, to: out, type: .png)
         return out
     }
@@ -136,7 +153,7 @@ enum Converter {
     static func videoToGIF(_ src: URL) throws -> URL {
         let asset = AVURLAsset(url: src)
         let length = min(CMTimeGetSeconds(asset.duration), gifSeconds)
-        guard length > 0 else { throw ConvertError("동영상을 읽지 못했어요.") }
+        guard length > 0 else { throw ConvertError(L("동영상을 읽지 못했어요.")) }
         let gen = AVAssetImageGenerator(asset: asset)
         gen.appliesPreferredTrackTransform = true
         gen.maximumSize = CGSize(width: 480, height: 480)
@@ -148,7 +165,7 @@ enum Converter {
         let out = output(for: src, ext: "gif")
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, count, nil) else {
-            throw ConvertError("GIF를 만들 수 없어요.")
+            throw ConvertError(L("GIF를 만들 수 없어요."))
         }
         CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
         let frameProps = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1 / gifFPS]] as CFDictionary
@@ -157,7 +174,7 @@ enum Converter {
             guard let frame = try? gen.copyCGImage(at: t, actualTime: nil) else { continue }
             CGImageDestinationAddImage(dest, frame, frameProps)
         }
-        guard CGImageDestinationFinalize(dest) else { throw ConvertError("GIF를 저장하지 못했어요.") }
+        guard CGImageDestinationFinalize(dest) else { throw ConvertError(L("GIF를 저장하지 못했어요.")) }
         try data.write(to: out)
         return out
     }
@@ -173,7 +190,7 @@ enum Converter {
         do {
             text = try NSAttributedString(url: src, options: opts, documentAttributes: nil)
         } catch {
-            throw ConvertError("문서를 읽지 못했어요.")
+            throw ConvertError(L("문서를 읽지 못했어요."))
         }
         let out = output(for: src, ext: "pdf")
         let paper = NSSize(width: 595, height: 842)
@@ -200,45 +217,129 @@ enum Converter {
         let op = NSPrintOperation(view: view, printInfo: info)
         op.showsPrintPanel = false
         op.showsProgressPanel = false
-        guard op.run(), FileManager.default.fileExists(atPath: out.path) else { throw ConvertError("PDF를 저장하지 못했어요.") }
+        guard op.run(), FileManager.default.fileExists(atPath: out.path) else { throw ConvertError(L("PDF를 저장하지 못했어요.")) }
         return out
     }
 
-    static var museScore: URL? {
-        let homes = ["/Applications", NSHomeDirectory() + "/Applications"]
-        let apps = ["MuseScore 4.app", "MuseScore 3.app", "MuseScore Studio.app", "MuseScore.app"]
-        for h in homes {
-            for a in apps {
-                let u = URL(fileURLWithPath: "\(h)/\(a)/Contents/MacOS/mscore")
+    static func launch(_ exe: URL, _ args: [String]) throws -> Int32 {
+        let p = Process()
+        p.executableURL = exe
+        p.arguments = args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        return p.terminationStatus
+    }
+
+    static func app(_ names: [String], _ binary: String) -> URL? {
+        for h in ["/Applications", NSHomeDirectory() + "/Applications"] {
+            for a in names {
+                let u = URL(fileURLWithPath: "\(h)/\(a)/Contents/MacOS/\(binary)")
                 if FileManager.default.isExecutableFile(atPath: u.path) { return u }
             }
         }
         return nil
     }
 
-    static func scoreToPDF(_ src: URL) throws -> URL {
-        guard let exe = museScore else { throw ConvertError("MuseScore가 설치되어 있지 않아요.") }
-        let out = output(for: src, ext: "pdf")
-        let p = Process()
-        p.executableURL = exe
-        p.arguments = ["-o", out.path, src.path]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        try p.run()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0, FileManager.default.fileExists(atPath: out.path) else {
-            throw ConvertError("MuseScore가 PDF를 만들지 못했어요.")
+    static var libreOffice: URL? { app(["LibreOffice.app"], "soffice") }
+    static var audiveris: URL? { app(["Audiveris.app"], "Audiveris") }
+
+    static func scratchDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("petquest-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static func firstFile(in dir: URL, ext: String) -> URL? {
+        let all = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        return all.filter { $0.pathExtension.lowercased() == ext }.sorted { $0.path < $1.path }.first
+    }
+
+    static func office(_ src: URL, to ext: String) throws -> URL {
+        guard let exe = libreOffice else { throw ConvertError(L("LibreOffice가 설치되어 있지 않아요.")) }
+        let tmp = try scratchDir()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let from = src.pathExtension.lowercased()
+        // Own profile so a LibreOffice window the user has open doesn't swallow the job.
+        let profile = FileManager.default.temporaryDirectory.appendingPathComponent("petquest-libreoffice")
+        var filter = ext
+        if ext == "txt" { filter = "txt:Text (encoded):UTF8" }
+        if ext == "csv" { filter = "csv:Text - txt - csv (StarCalc):44,34,76" } // shortcut: first sheet only
+        var args = ["-env:UserInstallation=\(profile.absoluteString)", "--headless", "--convert-to", filter, "--outdir", tmp.path]
+        if from == "pdf" { args.append("--infilter=writer_pdf_import") }
+        if from == "csv" { args.append("--infilter=CSV:44,34,76") }
+        _ = try launch(exe, args + [src.path])
+        guard let made = firstFile(in: tmp, ext: ext) else {
+            throw ConvertError(from == "hwp" ? L("이 HWP는 열 수 없어요 (HWP 97만 지원).") : L("LibreOffice가 변환하지 못했어요."))
+        }
+        let out = output(for: src, ext: ext)
+        try FileManager.default.moveItem(at: made, to: out)
+        return out
+    }
+
+    static func pdfToPNG(_ src: URL) throws -> URL {
+        guard let doc = CGPDFDocument(src as CFURL), doc.numberOfPages > 0 else { throw ConvertError(L("PDF를 읽지 못했어요.")) }
+        let scale: CGFloat = 2
+        var first: URL?
+        for i in 1...doc.numberOfPages {
+            guard let page = doc.page(at: i) else { continue }
+            var size = page.getBoxRect(.mediaBox).size
+            if page.rotationAngle % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
+            guard let ctx = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { continue }
+            ctx.setFillColor(.white)
+            ctx.fill(CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
+            ctx.scaleBy(x: scale, y: scale)
+            ctx.concatenate(page.getDrawingTransform(.mediaBox, rect: CGRect(origin: .zero, size: size), rotate: 0, preserveAspectRatio: true))
+            ctx.drawPDFPage(page)
+            guard let img = ctx.makeImage() else { continue }
+            let out = output(for: src, ext: "png", suffix: doc.numberOfPages > 1 ? "_\(i)" : "")
+            try write(img, to: out, type: .png)
+            first = first ?? out
+        }
+        guard let first else { throw ConvertError(L("PDF를 그리지 못했어요.")) }
+        return first
+    }
+
+    static func pdfToText(_ src: URL) throws -> URL {
+        guard let text = PDFDocument(url: src)?.string, !text.isEmpty else { throw ConvertError(L("PDF에서 글자를 찾지 못했어요.")) }
+        let out = output(for: src, ext: "txt")
+        try text.write(to: out, atomically: true, encoding: .utf8)
+        return out
+    }
+
+    // PDF sheet music -> MusicXML (Audiveris OMR) -> .mscz (MuseScore).
+    static func pdfToScore(_ src: URL) throws -> URL {
+        guard let omr = audiveris, let exe = museScore else { throw ConvertError(L("Audiveris와 MuseScore가 필요해요.")) }
+        let tmp = try scratchDir()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        _ = try launch(omr, ["-batch", "-export", "-output", tmp.path, "--", src.path])
+        guard let xml = firstFile(in: tmp, ext: "mxl") else { throw ConvertError(L("악보를 인식하지 못했어요.")) } // shortcut: first movement only
+        let out = output(for: src, ext: "mscz")
+        guard try launch(exe, ["-o", out.path, xml.path]) == 0, FileManager.default.fileExists(atPath: out.path) else {
+            throw ConvertError(L("MuseScore가 악보를 만들지 못했어요."))
         }
         return out
     }
 
-    static let mainThreadOnly: Set<String> = ["txt", "md", "rtf", "rtfd", "html", "htm", "doc", "docx", "odt"]
+    static var museScore: URL? { app(["MuseScore 4.app", "MuseScore 3.app", "MuseScore Studio.app", "MuseScore.app"], "mscore") }
+
+    static func scoreToPDF(_ src: URL) throws -> URL {
+        guard let exe = museScore else { throw ConvertError(L("MuseScore가 설치되어 있지 않아요.")) }
+        let out = output(for: src, ext: "pdf")
+        guard try launch(exe, ["-o", out.path, src.path]) == 0, FileManager.default.fileExists(atPath: out.path) else {
+            throw ConvertError(L("MuseScore가 PDF를 만들지 못했어요."))
+        }
+        return out
+    }
+
 
     @MainActor
     static func run(_ files: [URL], option title: String, pet: PetController?) {
         let jobs = files.compactMap { url in options(for: url).first { $0.title == title }.map { (url, $0) } }
         guard !jobs.isEmpty else { return }
-        pet?.view.showNote("변환 중…", for: .infinity)
+        pet?.view.showNote(L("변환 중…"), for: .infinity)
         pet?.menuOpen = true
 
         func finish(_ results: [Result<URL, Error>]) {
@@ -247,7 +348,7 @@ enum Converter {
             for case .failure(let e) in results { Log.write("변환 실패: \(e.localizedDescription)") }
             if done.isEmpty {
                 let reason = results.first.flatMap { r -> String? in if case .failure(let e) = r { return e.localizedDescription }; return nil }
-                pet?.view.showNote(reason ?? "변환 실패", for: 4)
+                pet?.view.showNote(reason ?? L("변환 실패"), for: 4)
             } else {
                 pet?.view.showNote(nil, for: 0)
                 pet?.view.heartTimer = 1.5
@@ -255,8 +356,8 @@ enum Converter {
             }
         }
 
-        let onMain = jobs.filter { mainThreadOnly.contains($0.0.pathExtension.lowercased()) }
-        let background = jobs.filter { !mainThreadOnly.contains($0.0.pathExtension.lowercased()) }
+        let onMain = jobs.filter { $0.1.onMain }
+        let background = jobs.filter { !$0.1.onMain }
         var results = onMain.map { job in Result { try job.1.run(job.0) } }
         if background.isEmpty { finish(results); return }
         let work = background.map { ($0.0, $0.1.run) }
@@ -311,7 +412,7 @@ final class DropRing {
         guard let first = urls.first else { return }
         let titles = Converter.options(for: first).map(\.title)
         guard !titles.isEmpty else {
-            pet.view.showNote("바꿀 수 없는 파일이에요", for: 2)
+            pet.view.showNote(L("바꿀 수 없는 파일이에요"), for: 2)
             return
         }
         show(around: pet, titles: titles)

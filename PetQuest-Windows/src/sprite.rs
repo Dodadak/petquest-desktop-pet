@@ -1,4 +1,5 @@
 
+use crate::lang::t;
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -44,14 +45,14 @@ pub struct Sprite {
 
 impl Sprite {
     pub fn load(json: &[u8], png_bytes: &[u8]) -> Result<Sprite, String> {
-        let info: SpriteInfo = serde_json::from_slice(json).map_err(|e| format!("JSON을 읽지 못했어요: {e}"))?;
+        let info: SpriteInfo = serde_json::from_slice(json).map_err(|e| format!("{}: {e}", t("JSON을 읽지 못했어요")))?;
         let (cw, ch, n) = (info.cell_width, info.cell_height, info.frame_count);
         if cw == 0 || ch == 0 || n == 0 {
-            return Err("JSON의 칸 크기나 프레임 수가 0이에요.".into());
+            return Err(t("JSON의 칸 크기나 프레임 수가 0이에요.").into());
         }
         for (name, t) in &info.tags {
             if t.from > t.to || t.to >= n || t.duration == 0 {
-                return Err(format!("'{name}' 태그 범위가 이상해요."));
+                return Err(crate::lang::tf("'{}' 태그 범위가 이상해요.", &[name]));
             }
         }
 
@@ -77,7 +78,7 @@ impl Sprite {
                 return Ok(());
             }
             if row.len() < n * cw * 4 {
-                return Err("PNG 너비가 JSON과 맞지 않아요.".to_string());
+                return Err(t("PNG 너비가 JSON과 맞지 않아요.").to_string());
             }
             let ry = y % BAND;
             for f in 0..n {
@@ -111,7 +112,7 @@ impl Sprite {
             Ok(())
         })?;
         if bands[0].len() != (ch + BAND - 1) / BAND {
-            return Err("PNG 높이가 JSON보다 작아요.".into());
+            return Err(t("PNG 높이가 JSON보다 작아요.").into());
         }
         for f in 0..n {
             if frame_top[f] == usize::MAX {
@@ -186,7 +187,7 @@ pub fn for_each_row(
 ) -> Result<(), String> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().map_err(|e| format!("PNG를 읽지 못했어요: {e}"))?;
+    let mut reader = decoder.read_info().map_err(|e| format!("{}: {e}", t("PNG를 읽지 못했어요")))?;
     let (color, _) = reader.output_color_type();
     let width = reader.info().width as usize;
     let height = reader.info().height as usize;
@@ -207,7 +208,7 @@ pub fn for_each_row(
 
     if interlaced {
         let mut buf = vec![0u8; reader.output_buffer_size()];
-        let frame = reader.next_frame(&mut buf).map_err(|e| format!("PNG를 읽지 못했어요: {e}"))?;
+        let frame = reader.next_frame(&mut buf).map_err(|e| format!("{}: {e}", t("PNG를 읽지 못했어요")))?;
         for y in 0..height {
             let line = &buf[y * frame.line_size..(y + 1) * frame.line_size];
             convert(line, &mut rgba);
@@ -215,7 +216,7 @@ pub fn for_each_row(
         }
     } else {
         let mut y = 0;
-        while let Some(row) = reader.next_row().map_err(|e| format!("PNG를 읽지 못했어요: {e}"))? {
+        while let Some(row) = reader.next_row().map_err(|e| format!("{}: {e}", t("PNG를 읽지 못했어요")))? {
             convert(row.data(), &mut rgba);
             f(y, &rgba)?;
             y += 1;

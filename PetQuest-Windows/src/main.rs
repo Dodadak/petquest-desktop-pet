@@ -6,6 +6,7 @@ mod convert;
 mod dlc;
 mod geom;
 mod importer;
+mod lang;
 mod pet;
 mod sprite;
 
@@ -33,7 +34,7 @@ fn main() {
     settings::install_panic_log();
     if let Err(e) = app::run() {
         settings::log(&format!("시작하지 못함: {e}"));
-        settings::message_box("PetQuest", &format!("PetQuest를 시작하지 못했어요.\n\n{e}"));
+        settings::message_box("PetQuest", &format!("{}\n\n{e}", lang::t("PetQuest를 시작하지 못했어요.")));
     }
 }
 

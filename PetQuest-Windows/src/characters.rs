@@ -1,4 +1,5 @@
 
+use crate::lang::t;
 use crate::importer;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -68,7 +69,7 @@ pub fn unique_name(base: &str, taken: &[String]) -> String {
         base.remove(0);
     }
     if base.is_empty() {
-        base = "캐릭터".into();
+        base = t("캐릭터").into();
     }
     let mut name = base.clone();
     let mut n = 2;
@@ -80,31 +81,31 @@ pub fn unique_name(base: &str, taken: &[String]) -> String {
 }
 
 pub fn import_file(src: &Path, folder: &Path, name: &str) -> Result<(), String> {
-    std::fs::create_dir_all(folder).map_err(|e| format!("캐릭터 폴더를 만들지 못했어요: {e}"))?;
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", t("캐릭터 폴더를 만들지 못했어요")))?;
     let ext = src.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
     let (png_out, json_out) = (folder.join(format!("{name}.png")), folder.join(format!("{name}.json")));
 
     let converted = if ext == "json" || ext == "png" {
         let json_path = src.with_extension("json");
-        let json = std::fs::read(&json_path).map_err(|_| "JSON 파일을 읽지 못했어요.".to_string())?;
+        let json = std::fs::read(&json_path).map_err(|_| t("JSON 파일을 읽지 못했어요.").to_string())?;
         if importer::is_app_format(&json) {
-            let png = std::fs::read(src.with_extension("png")).map_err(|_| "같은 이름의 PNG 파일이 없어요.".to_string())?;
+            let png = std::fs::read(src.with_extension("png")).map_err(|_| t("같은 이름의 PNG 파일이 없어요.").to_string())?;
             crate::sprite::Sprite::load(&json, &png)?;
             importer::Converted { png, json }
         } else {
             let image = importer::sheet_image_path(&json_path)?;
-            let png = std::fs::read(&image).map_err(|_| "시트 그림(PNG)을 찾지 못했어요. JSON과 같은 폴더에 두어 주세요.".to_string())?;
+            let png = std::fs::read(&image).map_err(|_| t("시트 그림(PNG)을 찾지 못했어요. JSON과 같은 폴더에 두어 주세요.").to_string())?;
             importer::convert(&png, &json)?
         }
     } else if SOURCE_EXTENSIONS.contains(&ext.as_str()) {
-        let bytes = std::fs::read(src).map_err(|_| "Aseprite 파일을 읽지 못했어요.".to_string())?;
+        let bytes = std::fs::read(src).map_err(|_| t("Aseprite 파일을 읽지 못했어요.").to_string())?;
         importer::convert_aseprite(&bytes)?
     } else {
-        return Err("Aseprite 파일(.aseprite)이나 시트 JSON(.json)을 골라 주세요.".into());
+        return Err(t("Aseprite 파일(.aseprite)이나 시트 JSON(.json)을 골라 주세요.").into());
     };
 
-    std::fs::write(&png_out, &converted.png).map_err(|_| "그림을 저장하지 못했어요.".to_string())?;
-    std::fs::write(&json_out, &converted.json).map_err(|_| "그림을 저장하지 못했어요.".to_string())?;
+    std::fs::write(&png_out, &converted.png).map_err(|_| t("그림을 저장하지 못했어요.").to_string())?;
+    std::fs::write(&json_out, &converted.json).map_err(|_| t("그림을 저장하지 못했어요.").to_string())?;
     Ok(())
 }
 

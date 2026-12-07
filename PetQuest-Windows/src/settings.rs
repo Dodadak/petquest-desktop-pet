@@ -70,6 +70,16 @@ fn documents_folder() -> PathBuf {
     docs.join("PetQuest").join("characters")
 }
 
+/// Saved menu language; English until the user picks one.
+pub fn load_language() -> usize {
+    std::fs::read_to_string(data_dir().join("language.txt")).map_or(1, |code| crate::lang::from_code(code.trim()))
+}
+
+pub fn save_language(lang: usize) {
+    let _ = std::fs::create_dir_all(data_dir());
+    let _ = std::fs::write(data_dir().join("language.txt"), crate::lang::code(lang));
+}
+
 pub fn log(msg: &str) {
     let dir = data_dir();
     let _ = std::fs::create_dir_all(&dir);

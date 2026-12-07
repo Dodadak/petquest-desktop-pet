@@ -1,4 +1,5 @@
 
+use crate::lang::t;
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -25,6 +26,7 @@ pub enum Action {
     Remove(String),
     OpenFolder,
     ToggleAutostart,
+    Language(usize),
     Quit,
 }
 
@@ -43,6 +45,7 @@ pub struct MenuInfo {
     pub saved: Vec<(String, String)>,
     pub importing: bool,
     pub autostart: bool,
+    pub language: usize,
 }
 
 struct Builder {
@@ -69,24 +72,24 @@ pub fn show(owner: HWND, info: &MenuInfo, x: i32, y: i32) -> Option<Action> {
     unsafe {
         let menu = CreatePopupMenu().ok()?;
         let mut b = Builder { actions: Vec::new() };
-        b.item(menu, "점프!", Action::Jump, false);
+        b.item(menu, t("점프!"), Action::Jump, false);
         if info.any_sleep {
-            b.item(menu, "재우기", Action::Sleep, false);
+            b.item(menu, t("재우기"), Action::Sleep, false);
         }
         if info.any_sit {
-            b.item(menu, if info.all_seated { "일어나기" } else { "앉기" }, Action::Sit, false);
+            b.item(menu, if info.all_seated { t("일어나기") } else { t("앉기") }, Action::Sit, false);
         }
         if info.any_climb {
-            b.item(menu, "창 올라가기", Action::Climb, false);
+            b.item(menu, t("창 올라가기"), Action::Climb, false);
         }
         if info.any_hang_under {
-            b.item(menu, "창에 매달리기", Action::HangUnder, false);
+            b.item(menu, t("창에 매달리기"), Action::HangUnder, false);
         }
         for &(n, title) in &info.specials {
-            b.item(menu, title, Action::Special(n), false);
+            b.item(menu, t(title), Action::Special(n), false);
         }
         for (n, title) in info.extras.iter().enumerate() {
-            b.item(menu, title, Action::Extra(n), false);
+            b.item(menu, t(title), Action::Extra(n), false);
         }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
 
@@ -94,44 +97,49 @@ pub fn show(owner: HWND, info: &MenuInfo, x: i32, y: i32) -> Option<Action> {
         for (id, title) in &info.characters {
             b.item(change, title, Action::Change(id.clone()), info.current.contains(id));
         }
-        b.sub(menu, if info.for_pet { "캐릭터 변경" } else { "모두 캐릭터 변경" }, change);
+        b.sub(menu, if info.for_pet { t("캐릭터 변경") } else { t("모두 캐릭터 변경") }, change);
 
         let add = CreatePopupMenu().ok()?;
         for (id, title) in &info.characters {
             b.item(add, title, Action::Add(id.clone()), false);
         }
-        b.sub(menu, "친구 추가", add);
+        b.sub(menu, t("친구 추가"), add);
 
         if info.for_pet {
             let away = CreatePopupMenu().ok()?;
-            b.item(away, "이 캐릭터만 들어가기", Action::PutAwayThis, false);
+            b.item(away, t("이 캐릭터만 들어가기"), Action::PutAwayThis, false);
             if info.pet_count > 1 {
-                b.item(away, "이 캐릭터 빼고 다 들어가기", Action::PutAwayOthers, false);
+                b.item(away, t("이 캐릭터 빼고 다 들어가기"), Action::PutAwayOthers, false);
             }
-            b.sub(menu, "들어가기", away);
+            b.sub(menu, t("들어가기"), away);
         } else if info.pet_count > 1 {
-            b.item(menu, "친구들 들어가기", Action::PutAwayFriends, false);
+            b.item(menu, t("친구들 들어가기"), Action::PutAwayFriends, false);
         }
 
         let mine = CreatePopupMenu().ok()?;
         if info.importing {
-            b.disabled(mine, "가져오는 중…");
+            b.disabled(mine, t("가져오는 중…"));
         } else {
-            b.item(mine, "가져오기…", Action::Import, false);
+            b.item(mine, t("가져오기…"), Action::Import, false);
         }
         if !info.saved.is_empty() {
             let remove = CreatePopupMenu().ok()?;
             for (title, name) in &info.saved {
                 b.item(remove, title, Action::Remove(name.clone()), false);
             }
-            b.sub(mine, "지우기", remove);
+            b.sub(mine, t("지우기"), remove);
         }
-        b.item(mine, "캐릭터 폴더 열기", Action::OpenFolder, false);
-        b.sub(menu, "내 캐릭터", mine);
+        b.item(mine, t("캐릭터 폴더 열기"), Action::OpenFolder, false);
+        b.sub(menu, t("내 캐릭터"), mine);
 
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        b.item(menu, "윈도우 시작할 때 자동 실행", Action::ToggleAutostart, info.autostart);
-        b.item(menu, "종료", Action::Quit, false);
+        let languages = CreatePopupMenu().ok()?;
+        for (n, name) in crate::lang::NAMES.iter().enumerate() {
+            b.item(languages, name, Action::Language(n), n == info.language);
+        }
+        b.sub(menu, &format!("🌐 {}", t("언어")), languages);
+        b.item(menu, t("윈도우 시작할 때 자동 실행"), Action::ToggleAutostart, info.autostart);
+        b.item(menu, t("종료"), Action::Quit, false);
 
         let _ = SetForegroundWindow(owner);
         let picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, owner, None).0 as usize;

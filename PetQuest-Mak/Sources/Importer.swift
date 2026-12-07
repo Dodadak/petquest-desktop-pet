@@ -119,7 +119,7 @@ enum CharacterImporter {
             sheetURL = url.deletingLastPathComponent().appendingPathComponent(image)
         } else {
             guard let aseprite = findAseprite() else {
-                throw ImportError("Aseprite 앱을 찾지 못했어요.\nAseprite에서 [파일 → 스프라이트 시트 내보내기]로 PNG와 JSON(배열, 태그 포함)을 만든 뒤 그 .json 파일을 골라 주세요.")
+                throw ImportError(L("Aseprite 앱을 찾지 못했어요.\nAseprite에서 [파일 → 스프라이트 시트 내보내기]로 PNG와 JSON(배열, 태그 포함)을 만든 뒤 그 .json 파일을 골라 주세요."))
             }
             sheetURL = tmp.appendingPathComponent("sheet.png")
             jsonURL = tmp.appendingPathComponent("sheet.json")
@@ -131,7 +131,7 @@ enum CharacterImporter {
             p.standardError = FileHandle.nullDevice
             try p.run()
             p.waitUntilExit()
-            guard p.terminationStatus == 0 else { throw ImportError("Aseprite가 파일을 내보내지 못했어요.") }
+            guard p.terminationStatus == 0 else { throw ImportError(L("Aseprite가 파일을 내보내지 못했어요.")) }
         }
         try convert(sheet: sheetURL, json: jsonURL, name: name, into: into)
     }
@@ -146,7 +146,7 @@ enum CharacterImporter {
 
     static func convert(sheet sheetURL: URL, json jsonURL: URL, name: String, into folder: URL) throws {
         guard let root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: jsonURL))) as? [String: Any] else {
-            throw ImportError("JSON 파일을 읽지 못했어요.")
+            throw ImportError(L("JSON 파일을 읽지 못했어요."))
         }
         var frameList: [[String: Any]] = []
         if let arr = root["frames"] as? [[String: Any]] {
@@ -157,7 +157,7 @@ enum CharacterImporter {
             }
             frameList = dict.keys.sorted { number($0) < number($1) }.map { dict[$0]! }
         }
-        guard !frameList.isEmpty else { throw ImportError("JSON에 프레임이 없어요.") }
+        guard !frameList.isEmpty else { throw ImportError(L("JSON에 프레임이 없어요.")) }
 
         let meta = root["meta"] as? [String: Any]
         var srcTags: [String: [Int]] = [:]
@@ -168,11 +168,11 @@ enum CharacterImporter {
         }
         let missing = requiredTags.filter { srcTags[$0] == nil }
         guard missing.isEmpty else {
-            throw ImportError("필요한 태그가 없어요: \(missing.joined(separator: ", "))\n\nAseprite 태그 이름을 Walk_Left, Walk_Right, Front_Idle, Fall_Down으로 맞춰 주세요.")
+            throw ImportError(L("필요한 태그가 없어요: {}\n\nAseprite 태그 이름을 Walk_Left, Walk_Right, Front_Idle, Fall_Down으로 맞춰 주세요.", missing.joined(separator: ", ")))
         }
 
         guard let src = CGImageSourceCreateWithURL(sheetURL as CFURL, nil),
-              let sheet = CGImageSourceCreateImageAtIndex(src, 0, nil) else { throw ImportError("시트 그림(PNG)을 읽지 못했어요.") }
+              let sheet = CGImageSourceCreateImageAtIndex(src, 0, nil) else { throw ImportError(L("시트 그림(PNG)을 읽지 못했어요.")) }
         var sheetPx = Canvas(w: sheet.width, h: sheet.height)
         sheetPx.px.withUnsafeMutableBytes { raw in
             let ctx = CGContext(data: raw.baseAddress, width: sheet.width, height: sheet.height, bitsPerComponent: 8,
@@ -183,7 +183,7 @@ enum CharacterImporter {
         func int(_ d: Any?, _ k: String) -> Int { (d as? [String: Any])?[k] as? Int ?? 0 }
         var frames: [Canvas] = [], durations: [Int] = []
         for f in frameList {
-            guard f["rotated"] as? Bool != true else { throw ImportError("회전된 시트는 못 읽어요. 내보낼 때 회전을 꺼 주세요.") }
+            guard f["rotated"] as? Bool != true else { throw ImportError(L("회전된 시트는 못 읽어요. 내보낼 때 회전을 꺼 주세요.")) }
             let r = f["frame"], s = f["spriteSourceSize"], size = f["sourceSize"]
             let fw = int(r, "w"), fh = int(r, "h")
             var c = Canvas(w: max(int(size, "w"), fw), h: max(int(size, "h"), fh))
@@ -198,7 +198,7 @@ enum CharacterImporter {
             durations.append(f["duration"] as? Int ?? 100)
         }
         let W = frames[0].w, H = frames[0].h
-        guard frames.allSatisfy({ $0.w == W && $0.h == H }) else { throw ImportError("프레임 크기가 서로 달라요.") }
+        guard frames.allSatisfy({ $0.w == W && $0.h == H }) else { throw ImportError(L("프레임 크기가 서로 달라요.")) }
 
         for i in srcTags["Jump"] ?? [] where i < frames.count {
             let strong = (0..<(W * H)).map { frames[i].px[$0 * 4 + 3] >= 160 }
@@ -220,7 +220,7 @@ enum CharacterImporter {
                 minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
             } }
         }
-        guard maxX >= 0 else { throw ImportError("그림이 비어 있어요.") }
+        guard maxX >= 0 else { throw ImportError(L("그림이 비어 있어요.")) }
         var walkBottom = 0
         for i in srcTags["Walk_Left"]! + srcTags["Walk_Right"]! where i < frames.count {
             for y in stride(from: H - 1, through: 0, by: -1) where (0..<W).contains(where: { frames[i].alpha($0, y) > 0 }) {
@@ -358,10 +358,10 @@ enum CharacterImporter {
                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
         }
         guard let image, let dest = CGImageDestinationCreateWithURL(pngURL as CFURL, "public.png" as CFString, 1, nil) else {
-            throw ImportError("그림을 저장하지 못했어요.")
+            throw ImportError(L("그림을 저장하지 못했어요."))
         }
         CGImageDestinationAddImage(dest, image, nil)
-        guard CGImageDestinationFinalize(dest) else { throw ImportError("그림을 저장하지 못했어요.") }
+        guard CGImageDestinationFinalize(dest) else { throw ImportError(L("그림을 저장하지 못했어요.")) }
         var info: [String: Any] = ["cellWidth": cw, "cellHeight": ch, "frameCount": order.count, "standHeight": standHeight,
                                    "footPad": footPad, "walkSpeed": walkSpeed, "tags": tags,
                                    "importVersion": version]

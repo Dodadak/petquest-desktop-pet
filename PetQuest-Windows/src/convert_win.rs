@@ -1,3 +1,4 @@
+use crate::lang::t;
 use crate::convert::{self, Image, Target};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -15,13 +16,25 @@ use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPRO
 const NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn musescore() -> Option<PathBuf> {
+    program(&[r"MuseScore 4\bin\MuseScore4.exe", r"MuseScore Studio 4\bin\MuseScore4.exe", r"MuseScore 3\bin\MuseScore3.exe"])
+}
+
+fn program(apps: &[&str]) -> Option<PathBuf> {
     let roots = [std::env::var("ProgramFiles").ok(), std::env::var("ProgramFiles(x86)").ok()];
-    let apps = [r"MuseScore 4\bin\MuseScore4.exe", r"MuseScore Studio 4\bin\MuseScore4.exe", r"MuseScore 3\bin\MuseScore3.exe"];
     roots.iter().flatten().flat_map(|r| apps.iter().map(move |a| Path::new(r).join(a))).find(|p| p.is_file())
 }
 
+pub fn libreoffice() -> Option<PathBuf> {
+    program(&[r"LibreOffice\program\soffice.exe"])
+}
+
+pub fn audiveris() -> Option<PathBuf> {
+    program(&[r"Audiveris\Audiveris.exe", r"Audiveris\bin\Audiveris.exe"])
+}
+
 pub fn options(path: &Path) -> Vec<Target> {
-    convert::options(path, convert::ext_of(path).starts_with("msc") && musescore().is_some())
+    let tools = convert::Tools { musescore: musescore().is_some(), office: libreoffice().is_some(), omr: audiveris().is_some() };
+    convert::options(path, &tools)
 }
 
 fn downloads() -> PathBuf {
@@ -40,28 +53,86 @@ pub fn run(src: &Path, target: Target) -> Result<PathBuf, String> {
     }
     match target {
         Target::Png | Target::Jpg | Target::Tiff | Target::Bmp => {
-            let mut img = load_image(src).map_err(fail("이미지를 읽지 못했어요."))?;
+            let mut img = load_image(src).map_err(fail(t("이미지를 읽지 못했어요.")))?;
             if matches!(target, Target::Jpg | Target::Bmp) {
                 img.flatten_white();
             }
-            let bytes = encode_wic(&img, target).map_err(fail("이미지를 저장하지 못했어요."))?;
+            let bytes = encode_wic(&img, target).map_err(fail(t("이미지를 저장하지 못했어요.")))?;
             convert::write_beside(src, target.ext(), &downloads(), &bytes)
         }
         Target::Gif => {
-            let img = load_image(src).map_err(fail("이미지를 읽지 못했어요."))?;
+            let img = load_image(src).map_err(fail(t("이미지를 읽지 못했어요.")))?;
             convert::write_beside(src, "gif", &downloads(), &convert::encode_gif(&[img], 0)?)
         }
         Target::Pdf => {
-            let img = load_image(src).map_err(fail("이미지를 읽지 못했어요."))?;
+            let img = load_image(src).map_err(fail(t("이미지를 읽지 못했어요.")))?;
             convert::write_beside(src, "pdf", &downloads(), &convert::pdf_from_image(&img))
         }
         Target::VideoGif => {
-            let frames = video_frames(src).map_err(fail("동영상을 읽지 못했어요."))?;
+            let frames = video_frames(src).map_err(fail(t("동영상을 읽지 못했어요.")))?;
             let gif = convert::encode_gif(&frames, (100.0 / convert::GIF_FPS).round() as u16)?;
             convert::write_beside(src, "gif", &downloads(), &gif)
         }
         Target::DocPdf => text_to_pdf(src),
         Target::ScorePdf => score_to_pdf(src),
+        Target::Office(ext) => office(src, ext),
+        Target::PdfScore => pdf_to_score(src),
+    }
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Result<Self, String> {
+        let dir = std::env::temp_dir().join(format!("petquest-{}-{:?}", std::process::id(), std::time::SystemTime::now()).replace([':', ' ', '.'], ""));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", t("임시 폴더를 만들지 못했어요")))?;
+        Ok(Scratch(dir))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn office(src: &Path, ext: &str) -> Result<PathBuf, String> {
+    let exe = libreoffice().ok_or(t("LibreOffice가 설치되어 있지 않아요."))?;
+    let tmp = Scratch::new()?;
+    let from = convert::ext_of(src);
+    // Own profile so a LibreOffice window the user has open doesn't swallow the job.
+    let profile = convert::file_url(&std::env::temp_dir().join("petquest-libreoffice"));
+    let filter = match ext {
+        "txt" => "txt:Text (encoded):UTF8",
+        "csv" => "csv:Text - txt - csv (StarCalc):44,34,76", // shortcut: first sheet only
+        other => other,
+    };
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg(format!("-env:UserInstallation={profile}")).args(["--headless", "--convert-to", filter, "--outdir"]).arg(&tmp.0);
+    if from == "pdf" {
+        cmd.arg("--infilter=writer_pdf_import");
+    }
+    if from == "csv" {
+        cmd.arg("--infilter=CSV:44,34,76");
+    }
+    cmd.arg(src).creation_flags(NO_WINDOW).status().map_err(|e| format!("{}: {e}", t("LibreOffice를 실행하지 못했어요")))?;
+    let made = convert::find_ext(&tmp.0, ext).ok_or(if from == "hwp" { t("이 HWP는 열 수 없어요 (HWP 97만 지원).") } else { t("LibreOffice가 변환하지 못했어요.") })?;
+    convert::write_beside(src, ext, &downloads(), &std::fs::read(made).map_err(|e| e.to_string())?)
+}
+
+// PDF sheet music -> MusicXML (Audiveris OMR) -> .mscz (MuseScore).
+fn pdf_to_score(src: &Path) -> Result<PathBuf, String> {
+    let (omr, exe) = audiveris().zip(musescore()).ok_or(t("Audiveris와 MuseScore가 필요해요."))?;
+    let tmp = Scratch::new()?;
+    std::process::Command::new(omr).args(["-batch", "-export", "-output"]).arg(&tmp.0).arg("--").arg(src).creation_flags(NO_WINDOW).status().map_err(|e| format!("{}: {e}", t("Audiveris를 실행하지 못했어요")))?;
+    let xml = convert::find_ext(&tmp.0, "mxl").ok_or(t("악보를 인식하지 못했어요."))?; // shortcut: first movement only
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("악보");
+    let out = convert::unique_path(src.parent().unwrap_or(&downloads()), stem, "mscz");
+    let status = std::process::Command::new(exe).arg("-o").arg(&out).arg(&xml).creation_flags(NO_WINDOW).status().map_err(|e| format!("{}: {e}", t("MuseScore를 실행하지 못했어요")))?;
+    if status.success() && out.is_file() {
+        Ok(out)
+    } else {
+        Err(t("MuseScore가 악보를 만들지 못했어요.").into())
     }
 }
 
@@ -185,7 +256,7 @@ unsafe fn read_video(path: &Path) -> windows::core::Result<Vec<Image>> {
 }
 
 fn text_to_pdf(src: &Path) -> Result<PathBuf, String> {
-    let bytes = std::fs::read(src).map_err(|e| format!("문서를 읽지 못했어요: {e}"))?;
+    let bytes = std::fs::read(src).map_err(|e| format!("{} ({e})", t("문서를 읽지 못했어요.")))?;
     let text = decode_text(&bytes);
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("문서");
     let dir = src.parent().map(Path::to_path_buf).filter(|d| std::fs::metadata(d).is_ok_and(|m| !m.permissions().readonly())).unwrap_or_else(downloads);
@@ -193,14 +264,14 @@ fn text_to_pdf(src: &Path) -> Result<PathBuf, String> {
     unsafe {
         let dc = CreateDCW(w!("WINSPOOL"), w!("Microsoft Print to PDF"), PCWSTR::null(), None);
         if dc.is_invalid() {
-            return Err("'Microsoft Print to PDF' 프린터가 없어서 PDF를 만들 수 없어요.".into());
+            return Err(t("'Microsoft Print to PDF' 프린터가 없어서 PDF를 만들 수 없어요.").into());
         }
         let name = HSTRING::from(stem);
         let output = HSTRING::from(out.as_os_str());
         let info = DOCINFOW { cbSize: std::mem::size_of::<DOCINFOW>() as i32, lpszDocName: PCWSTR(name.as_ptr()), lpszOutput: PCWSTR(output.as_ptr()), ..Default::default() };
         if StartDocW(dc, &info) <= 0 {
             let _ = DeleteDC(dc);
-            return Err("PDF 만들기를 시작하지 못했어요.".into());
+            return Err(t("PDF 만들기를 시작하지 못했어요.").into());
         }
         let (page_w, page_h, dpi) = (GetDeviceCaps(dc, HORZRES), GetDeviceCaps(dc, VERTRES), GetDeviceCaps(dc, LOGPIXELSY));
         let margin = dpi * 7 / 10;
@@ -247,7 +318,7 @@ fn text_to_pdf(src: &Path) -> Result<PathBuf, String> {
         let ok = EndDoc(dc) > 0;
         let _ = DeleteDC(dc);
         if !ok {
-            return Err("PDF를 저장하지 못했어요.".into());
+            return Err(t("PDF를 저장하지 못했어요.").into());
         }
     }
     for _ in 0..50 {
@@ -256,7 +327,7 @@ fn text_to_pdf(src: &Path) -> Result<PathBuf, String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    Err("PDF를 저장하지 못했어요.".into())
+    Err(t("PDF를 저장하지 못했어요.").into())
 }
 
 fn decode_text(bytes: &[u8]) -> String {
@@ -271,14 +342,14 @@ fn decode_text(bytes: &[u8]) -> String {
 }
 
 fn score_to_pdf(src: &Path) -> Result<PathBuf, String> {
-    let exe = musescore().ok_or("MuseScore가 설치되어 있지 않아요.")?;
+    let exe = musescore().ok_or(t("MuseScore가 설치되어 있지 않아요."))?;
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("악보");
     let out = convert::unique_path(src.parent().unwrap_or(&downloads()), stem, "pdf");
-    let status = std::process::Command::new(exe).arg("-o").arg(&out).arg(src).creation_flags(NO_WINDOW).status().map_err(|e| format!("MuseScore를 실행하지 못했어요: {e}"))?;
+    let status = std::process::Command::new(exe).arg("-o").arg(&out).arg(src).creation_flags(NO_WINDOW).status().map_err(|e| format!("{}: {e}", t("MuseScore를 실행하지 못했어요")))?;
     if status.success() && out.is_file() {
         Ok(out)
     } else {
-        Err("MuseScore가 PDF를 만들지 못했어요.".into())
+        Err(t("MuseScore가 PDF를 만들지 못했어요.").into())
     }
 }
 

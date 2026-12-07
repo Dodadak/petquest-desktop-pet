@@ -197,7 +197,7 @@ final class Sprite {
 final class PetView: NSView {
     weak var controller: PetController?
     let sprite: Sprite
-    var characterHeight: CGFloat { 140 * min(1, CGFloat(sprite.info.standHeight) / 172) }
+    var characterHeight: CGFloat { 85 * min(1, CGFloat(sprite.info.standHeight) / 172) }
     var spriteScale: CGFloat { characterHeight / CGFloat(sprite.info.standHeight) }
     let baseY: CGFloat = 8
     var cellPad: CGFloat { CGFloat(sprite.info.footPad ?? 4) }
@@ -1566,23 +1566,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func fill(_ menu: NSMenu, for pet: PetController?) {
         menuPet = pet
-        menu.addItem(withTitle: "점프!", action: #selector(jumpAll), keyEquivalent: "j").target = self
+        menu.addItem(withTitle: L("점프!"), action: #selector(jumpAll), keyEquivalent: "j").target = self
         if (pet.map { [$0] } ?? pets).contains(where: { $0.has("LieDown") }) {
-            menu.addItem(withTitle: "재우기", action: #selector(sleepAll), keyEquivalent: "s").target = self
+            menu.addItem(withTitle: L("재우기"), action: #selector(sleepAll), keyEquivalent: "s").target = self
         }
         let group = pet.map { [$0] } ?? pets
         if group.contains(where: { $0.has("SitDown") }) {
             let seated = group.allSatisfy { [.sitDown, .sitting].contains($0.state) }
-            menu.addItem(withTitle: seated ? "일어나기" : "앉기", action: #selector(sitAll), keyEquivalent: "d").target = self
+            menu.addItem(withTitle: seated ? L("일어나기") : L("앉기"), action: #selector(sitAll), keyEquivalent: "d").target = self
         }
         if group.contains(where: { $0.has("Hang") }) {
-            menu.addItem(withTitle: "창 올라가기", action: #selector(climbAll), keyEquivalent: "c").target = self
+            menu.addItem(withTitle: L("창 올라가기"), action: #selector(climbAll), keyEquivalent: "c").target = self
         }
         if group.contains(where: { $0.has("HangUnder") }) {
-            menu.addItem(withTitle: "창에 매달리기", action: #selector(hangUnderAll), keyEquivalent: "g").target = self
+            menu.addItem(withTitle: L("창에 매달리기"), action: #selector(hangUnderAll), keyEquivalent: "g").target = self
         }
         for (i, a) in specialActions.enumerated() where group.contains(where: { $0.has(a.tag) }) {
-            let item = menu.addItem(withTitle: a.title, action: #selector(runSpecial(_:)), keyEquivalent: "")
+            let item = menu.addItem(withTitle: L(a.title), action: #selector(runSpecial(_:)), keyEquivalent: "")
             item.target = self
             item.tag = i
         }
@@ -1597,7 +1597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.representedObject = c.id
             item.state = current.contains(c.id) ? .on : .off
         }
-        menu.addItem(withTitle: pet == nil ? "모두 캐릭터 변경" : "캐릭터 변경", action: nil, keyEquivalent: "").submenu = change
+        menu.addItem(withTitle: pet == nil ? L("모두 캐릭터 변경") : L("캐릭터 변경"), action: nil, keyEquivalent: "").submenu = change
 
         let add = NSMenu()
         for c in characters {
@@ -1605,20 +1605,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.target = self
             item.representedObject = c.id
         }
-        menu.addItem(withTitle: "친구 추가", action: nil, keyEquivalent: "").submenu = add
+        menu.addItem(withTitle: L("친구 추가"), action: nil, keyEquivalent: "").submenu = add
         if pet != nil {
             let away = NSMenu()
-            away.addItem(withTitle: "이 캐릭터만 들어가기", action: #selector(putAway), keyEquivalent: "w").target = self
+            away.addItem(withTitle: L("이 캐릭터만 들어가기"), action: #selector(putAway), keyEquivalent: "w").target = self
             if pets.count > 1 {
-                away.addItem(withTitle: "이 캐릭터 빼고 다 들어가기", action: #selector(putAwayOthers), keyEquivalent: "").target = self
+                away.addItem(withTitle: L("이 캐릭터 빼고 다 들어가기"), action: #selector(putAwayOthers), keyEquivalent: "").target = self
             }
-            menu.addItem(withTitle: "들어가기", action: nil, keyEquivalent: "").submenu = away
+            menu.addItem(withTitle: L("들어가기"), action: nil, keyEquivalent: "").submenu = away
         } else if pets.count > 1 {
-            menu.addItem(withTitle: "친구들 들어가기", action: #selector(putAway), keyEquivalent: "w").target = self
+            menu.addItem(withTitle: L("친구들 들어가기"), action: #selector(putAway), keyEquivalent: "w").target = self
         }
 
         let mine = NSMenu()
-        mine.addItem(withTitle: importing ? "가져오는 중…" : "가져오기…", action: importing ? nil : #selector(importCharacter),
+        mine.addItem(withTitle: importing ? L("가져오는 중…") : L("가져오기…"), action: importing ? nil : #selector(importCharacter),
                      keyEquivalent: "").target = self
         let saved = CharacterImporter.savedNames()
         if !saved.isEmpty {
@@ -1628,17 +1628,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.target = self
                 item.representedObject = name
             }
-            mine.addItem(withTitle: "지우기", action: nil, keyEquivalent: "").submenu = remove
+            mine.addItem(withTitle: L("지우기"), action: nil, keyEquivalent: "").submenu = remove
         }
-        mine.addItem(withTitle: "캐릭터 폴더 열기", action: #selector(openCharacterFolder), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "내 캐릭터", action: nil, keyEquivalent: "").submenu = mine
+        mine.addItem(withTitle: L("캐릭터 폴더 열기"), action: #selector(openCharacterFolder), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("내 캐릭터"), action: nil, keyEquivalent: "").submenu = mine
 
         menu.addItem(.separator())
-        menu.addItem(withTitle: "종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let languages = NSMenu()
+        for lang in Lang.allCases {
+            let item = languages.addItem(withTitle: lang.name, action: #selector(setLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = lang.rawValue
+            item.state = lang == Lang.current ? .on : .off
+        }
+        menu.addItem(withTitle: "🌐 " + L("언어"), action: nil, keyEquivalent: "").submenu = languages
+        menu.addItem(withTitle: L("종료"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     var targets: [PetController] { menuPet.map { [$0] } ?? pets }
 
+    @objc func setLanguage(_ sender: NSMenuItem) { Lang.current = Lang(rawValue: sender.tag) ?? .en }
     @objc func jumpAll() { targets.forEach { $0.jump() } }
     @objc func sleepAll() { targets.forEach { $0.lieDown() } }
     @objc func climbAll() { targets.forEach { $0.climb() } }
@@ -1702,25 +1711,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func importCharacter() {
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
-        panel.title = "캐릭터 가져오기"
-        panel.message = "Aseprite 파일, 또는 Aseprite에서 내보낸 스프라이트 시트의 .json을 골라 주세요.\n필요한 태그: Walk_Left, Walk_Right, Front_Idle, Fall_Down"
+        panel.title = L("캐릭터 가져오기")
+        panel.message = L("Aseprite 파일, 또는 Aseprite에서 내보낸 스프라이트 시트의 .json을 골라 주세요.\n필요한 태그: Walk_Left, Walk_Right, Front_Idle, Fall_Down")
         panel.allowedContentTypes = [UTType(filenameExtension: "aseprite"), UTType(filenameExtension: "ase"), .json].compactMap { $0 }
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let ask = NSAlert()
-        ask.messageText = "캐릭터 이름"
-        ask.informativeText = "메뉴에 보일 이름을 적어 주세요."
+        ask.messageText = L("캐릭터 이름")
+        ask.informativeText = L("메뉴에 보일 이름을 적어 주세요.")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
         field.stringValue = url.deletingPathExtension().lastPathComponent
         ask.accessoryView = field
-        ask.addButton(withTitle: "가져오기")
-        ask.addButton(withTitle: "취소")
+        ask.addButton(withTitle: L("가져오기"))
+        ask.addButton(withTitle: L("취소"))
         ask.window.initialFirstResponder = field
         guard ask.runModal() == .alertFirstButtonReturn else { return }
         var base = field.stringValue.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined()
             .trimmingCharacters(in: .whitespaces)
         while base.hasPrefix(".") { base.removeFirst() }
-        if base.isEmpty { base = "캐릭터" }
+        if base.isEmpty { base = L("캐릭터") }
         var name = base, n = 2
         while characters.contains(where: { $0.id == name || $0.title == name }) { name = "\(base) \(n)"; n += 1 }
 
@@ -1740,11 +1749,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateBusy()
         if let error {
             CharacterImporter.remove(name)
-            alert("'\(name)' 캐릭터를 가져오지 못했어요", error.localizedDescription)
+            alert(L("'{}' 캐릭터를 가져오지 못했어요", name), error.localizedDescription)
             return
         }
         sprites[name] = nil
-        guard let s = sprite(name) else { alert("'\(name)' 캐릭터를 가져오지 못했어요", "변환한 파일을 읽지 못했어요."); return }
+        guard let s = sprite(name) else { alert(L("'{}' 캐릭터를 가져오지 못했어요", name), L("변환한 파일을 읽지 못했어요.")); return }
         let old = pets.filter { $0.characterID == name }
         if old.isEmpty { pets.append(PetController(character: name, sprite: s)) }
         for o in old {
@@ -1759,10 +1768,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let name = sender.representedObject as? String else { return }
         NSApp.activate(ignoringOtherApps: true)
         let ask = NSAlert()
-        ask.messageText = "'\(CharacterImporter.title(of: name))' 캐릭터를 지울까요?"
-        ask.informativeText = "캐릭터 폴더에 넣어 둔 원본(.aseprite)도 같이 지워져요. 다른 곳에 있던 원본은 그대로 남아요."
-        ask.addButton(withTitle: "지우기")
-        ask.addButton(withTitle: "취소")
+        ask.messageText = L("'{}' 캐릭터를 지울까요?", CharacterImporter.title(of: name))
+        ask.informativeText = L("캐릭터 폴더에 넣어 둔 원본(.aseprite)도 같이 지워져요. 다른 곳에 있던 원본은 그대로 남아요.")
+        ask.addButton(withTitle: L("지우기"))
+        ask.addButton(withTitle: L("취소"))
         guard ask.runModal() == .alertFirstButtonReturn else { return }
         for pet in pets where pet.characterID == name { pet.dispose() }
         pets.removeAll { $0.characterID == name }

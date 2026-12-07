@@ -70,7 +70,8 @@ impl Tray {
 
     pub fn set_busy(&self, busy: bool) {
         let mut nid = self.data();
-        copy_wide(&mut nid.szTip, if busy { "PetQuest - 캐릭터 가져오는 중…" } else { "PetQuest: Desktop Odyssey" });
+        let tip = if busy { format!("PetQuest - {}", crate::lang::t("캐릭터 가져오는 중…")) } else { "PetQuest: Desktop Odyssey".into() };
+        copy_wide(&mut nid.szTip, &tip);
         unsafe {
             let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
         }

@@ -1,11 +1,18 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
+use crate::lang::t;
 use std::path::{Path, PathBuf};
 
 pub const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif"];
 pub const VIDEO_EXTS: &[&str] = &["mp4", "mov", "m4v", "wmv", "avi"];
 pub const DOC_EXTS: &[&str] = &["txt", "md"];
 pub const SCORE_EXTS: &[&str] = &["mscz", "mscx"];
+// LibreOffice handles these; old HWP 97 only.
+pub const OFFICE_OUTPUTS: &[(&[&str], &[&str])] = &[
+    (&["doc", "docx", "odt", "rtf", "hwp"], &["pdf", "docx", "txt"]),
+    (&["xls", "xlsx", "ods", "csv"], &["pdf", "xlsx", "csv"]),
+    (&["ppt", "pptx", "odp"], &["pdf", "pptx"]),
+];
 pub const GIF_SECONDS: f64 = 10.0;
 pub const GIF_FPS: f64 = 10.0;
 pub const GIF_MAX_SIDE: usize = 480;
@@ -21,6 +28,8 @@ pub enum Target {
     VideoGif,
     DocPdf,
     ScorePdf,
+    Office(&'static str),
+    PdfScore,
 }
 
 impl Target {
@@ -32,6 +41,15 @@ impl Target {
             Target::Tiff => "TIFF",
             Target::Bmp => "BMP",
             Target::Pdf | Target::DocPdf | Target::ScorePdf => "PDF",
+            Target::Office(ext) => match ext {
+                "pdf" => "PDF",
+                "docx" => "DOCX",
+                "txt" => "TXT",
+                "xlsx" => "XLSX",
+                "csv" => "CSV",
+                _ => "PPTX",
+            },
+            Target::PdfScore => "MSCZ",
         }
     }
 
@@ -43,6 +61,8 @@ impl Target {
             Target::Tiff => "tiff",
             Target::Bmp => "bmp",
             Target::Pdf | Target::DocPdf | Target::ScorePdf => "pdf",
+            Target::Office(ext) => ext,
+            Target::PdfScore => "mscz",
         }
     }
 }
@@ -51,7 +71,13 @@ pub fn ext_of(p: &Path) -> String {
     p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase()
 }
 
-pub fn options(path: &Path, has_musescore: bool) -> Vec<Target> {
+pub struct Tools {
+    pub musescore: bool,
+    pub office: bool,
+    pub omr: bool,
+}
+
+pub fn options(path: &Path, tools: &Tools) -> Vec<Target> {
     let e = ext_of(path);
     if IMAGE_EXTS.contains(&e.as_str()) {
         let own = match e.as_str() {
@@ -66,10 +92,25 @@ pub fn options(path: &Path, has_musescore: bool) -> Vec<Target> {
     if VIDEO_EXTS.contains(&e.as_str()) {
         return vec![Target::VideoGif];
     }
+    if e == "pdf" {
+        let mut list = Vec::new();
+        if tools.office {
+            list.push(Target::Office("docx"));
+        }
+        if tools.omr && tools.musescore {
+            list.push(Target::PdfScore);
+        }
+        return list;
+    }
+    if tools.office {
+        if let Some((_, outs)) = OFFICE_OUTPUTS.iter().find(|(ins, _)| ins.contains(&e.as_str())) {
+            return outs.iter().filter(|o| **o != e).map(|o| Target::Office(o)).collect();
+        }
+    }
     if DOC_EXTS.contains(&e.as_str()) {
         return vec![Target::DocPdf];
     }
-    if SCORE_EXTS.contains(&e.as_str()) && has_musescore {
+    if SCORE_EXTS.contains(&e.as_str()) && tools.musescore {
         return vec![Target::ScorePdf];
     }
     Vec::new()
@@ -92,8 +133,40 @@ pub fn write_beside(src: &Path, ext: &str, fallback: &Path, bytes: &[u8]) -> Res
         return Ok(first);
     }
     let second = unique_path(fallback, stem, ext);
-    std::fs::write(&second, bytes).map_err(|e| format!("파일을 저장하지 못했어요: {e}"))?;
+    std::fs::write(&second, bytes).map_err(|e| format!("{}: {e}", t("파일을 저장하지 못했어요")))?;
     Ok(second)
+}
+
+/// `file:///` URL for LibreOffice's -env:UserInstallation (spaces, Korean names escaped).
+pub fn file_url(p: &Path) -> String {
+    let raw = p.to_string_lossy().replace('\\', "/");
+    let mut url = String::from(if raw.starts_with('/') { "file://" } else { "file:///" });
+    for b in raw.bytes() {
+        if b.is_ascii_alphanumeric() || b"/:._-".contains(&b) {
+            url.push(b as char);
+        } else {
+            url.push_str(&format!("%{b:02X}"));
+        }
+    }
+    url
+}
+
+/// First file with `ext` anywhere under `dir`, by sorted path.
+pub fn find_ext(dir: &Path, ext: &str) -> Option<PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if ext_of(&p) == ext {
+                found.push(p);
+            }
+        }
+    }
+    found.sort();
+    found.into_iter().next()
 }
 
 #[derive(Clone)]
@@ -240,10 +313,10 @@ fn lzw(indices: &[u8]) -> Vec<u8> {
 }
 
 pub fn encode_gif(frames: &[Image], delay_cs: u16) -> Result<Vec<u8>, String> {
-    let first = frames.first().ok_or("GIF로 만들 그림이 없어요.")?;
+    let first = frames.first().ok_or(t("GIF로 만들 그림이 없어요."))?;
     let (w, h) = (first.w, first.h);
     if w > 65535 || h > 65535 {
-        return Err("이 이미지는 너무 커서 GIF로 바꿀 수 없어요.".into());
+        return Err(t("이 이미지는 너무 커서 GIF로 바꿀 수 없어요.").into());
     }
     let mut g = Vec::new();
     g.extend_from_slice(b"GIF89a");
@@ -258,7 +331,7 @@ pub fn encode_gif(frames: &[Image], delay_cs: u16) -> Result<Vec<u8>, String> {
     }
     for f in frames {
         if f.w != w || f.h != h {
-            return Err("프레임 크기가 서로 달라요.".into());
+            return Err(t("프레임 크기가 서로 달라요.").into());
         }
         let alpha = f.has_alpha();
         g.extend_from_slice(&[0x21, 0xF9, 0x04, if alpha { (2 << 2) | 1 } else { 1 << 2 }]);
@@ -392,14 +465,39 @@ mod tests {
 
     #[test]
     fn options_by_extension() {
-        let t = |p: &str| options(Path::new(p), false).iter().map(|t| t.title()).collect::<Vec<_>>().join(",");
+        let none = Tools { musescore: false, office: false, omr: false };
+        let all = Tools { musescore: true, office: true, omr: true };
+        let t = |p: &str| options(Path::new(p), &none).iter().map(|t| t.title()).collect::<Vec<_>>().join(",");
+        let a = |p: &str| options(Path::new(p), &all).iter().map(|t| t.title()).collect::<Vec<_>>().join(",");
         assert_eq!(t("a.png"), "JPG,GIF,TIFF,BMP,PDF");
         assert_eq!(t("a.JPEG"), "PNG,GIF,TIFF,BMP,PDF");
         assert_eq!(t("a.mp4"), "GIF");
         assert_eq!(t("a.txt"), "PDF");
         assert_eq!(t("a.mscz"), "");
-        assert_eq!(options(Path::new("a.mscz"), true), vec![Target::ScorePdf]);
+        assert_eq!(options(Path::new("a.mscz"), &all), vec![Target::ScorePdf]);
         assert_eq!(t("a.zip"), "");
+        assert_eq!(t("a.docx"), "");
+        assert_eq!(t("a.pdf"), "");
+        assert_eq!(a("a.pdf"), "DOCX,MSCZ");
+        assert_eq!(a("a.DOCX"), "PDF,TXT");
+        assert_eq!(a("a.hwp"), "PDF,DOCX,TXT");
+        assert_eq!(a("a.csv"), "PDF,XLSX");
+        assert_eq!(a("a.ppt"), "PDF,PPTX");
+        assert_eq!(a("a.txt"), "PDF");
+        assert_eq!(options(Path::new("a.xls"), &all)[2].ext(), "csv");
+    }
+
+    #[test]
+    fn file_urls_and_search() {
+        assert_eq!(file_url(Path::new(r"C:\Users\김 a\lo")), "file:///C:/Users/%EA%B9%80%20a/lo");
+        assert_eq!(file_url(Path::new("/tmp/x y")), "file:///tmp/x%20y");
+        let dir = std::env::temp_dir().join(format!("pq-find-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("b")).unwrap();
+        std::fs::write(dir.join("b/z.mxl"), b"").unwrap();
+        std::fs::write(dir.join("a.txt"), b"").unwrap();
+        assert_eq!(find_ext(&dir, "mxl"), Some(dir.join("b/z.mxl")));
+        assert_eq!(find_ext(&dir, "pdf"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -1,4 +1,5 @@
 
+use crate::lang::t;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,11 +31,11 @@ pub struct Converted {
 }
 
 pub fn sheet_image_path(json_path: &Path) -> Result<PathBuf, String> {
-    let root: Value = serde_json::from_slice(&std::fs::read(json_path).map_err(|e| format!("JSON 파일을 읽지 못했어요: {e}"))?)
-        .map_err(|_| "JSON 파일을 읽지 못했어요.".to_string())?;
+    let root: Value = serde_json::from_slice(&std::fs::read(json_path).map_err(|e| format!("{} ({e})", t("JSON 파일을 읽지 못했어요.")))?)
+        .map_err(|_| t("JSON 파일을 읽지 못했어요.").to_string())?;
     let stem = json_path.file_stem().and_then(|s| s.to_str()).unwrap_or("sheet");
     let image = root["meta"]["image"].as_str().map(str::to_string).unwrap_or_else(|| format!("{stem}.png"));
-    let name = Path::new(&image).file_name().ok_or("JSON의 그림 파일 이름이 이상해요.")?;
+    let name = Path::new(&image).file_name().ok_or(t("JSON의 그림 파일 이름이 이상해요."))?;
     Ok(json_path.with_file_name(name))
 }
 
@@ -43,7 +44,7 @@ pub fn is_app_format(json: &[u8]) -> bool {
 }
 
 pub fn convert(sheet_png: &[u8], sheet_json: &[u8]) -> Result<Converted, String> {
-    let root: Value = serde_json::from_slice(sheet_json).map_err(|_| "JSON 파일을 읽지 못했어요.".to_string())?;
+    let root: Value = serde_json::from_slice(sheet_json).map_err(|_| t("JSON 파일을 읽지 못했어요.").to_string())?;
 
     let frame_list: Vec<Value> = match &root["frames"] {
         Value::Array(a) => a.clone(),
@@ -58,7 +59,7 @@ pub fn convert(sheet_png: &[u8], sheet_json: &[u8]) -> Result<Converted, String>
         _ => Vec::new(),
     };
     if frame_list.is_empty() {
-        return Err("JSON에 프레임이 없어요.".into());
+        return Err(t("JSON에 프레임이 없어요.").into());
     }
 
     let tags: Vec<(String, usize, usize)> = root["meta"]["frameTags"]
@@ -70,13 +71,13 @@ pub fn convert(sheet_png: &[u8], sheet_json: &[u8]) -> Result<Converted, String>
         .collect();
     let src_tags = tag_frames(&tags)?;
 
-    let sheet = decode_png(sheet_png).map_err(|_| "시트 그림(PNG)을 읽지 못했어요.".to_string())?;
+    let sheet = decode_png(sheet_png).map_err(|_| t("시트 그림(PNG)을 읽지 못했어요.").to_string())?;
     let int = |v: &Value, k: &str| v[k].as_i64().unwrap_or(0);
     let mut frames: Vec<Canvas> = Vec::new();
     let mut durations: Vec<i64> = Vec::new();
     for f in &frame_list {
         if f["rotated"].as_bool() == Some(true) {
-            return Err("회전된 시트는 못 읽어요. 내보낼 때 회전을 꺼 주세요.".into());
+            return Err(t("회전된 시트는 못 읽어요. 내보낼 때 회전을 꺼 주세요.").into());
         }
         let (r, s, size) = (&f["frame"], &f["spriteSourceSize"], &f["sourceSize"]);
         let (fw, fh) = (int(r, "w").max(0) as usize, int(r, "h").max(0) as usize);
@@ -117,9 +118,9 @@ fn tag_frames(tags: &[(String, usize, usize)]) -> Result<BTreeMap<String, Vec<us
     }
     let missing: Vec<&str> = REQUIRED_TAGS.iter().copied().filter(|t| !src_tags.contains_key(*t)).collect();
     if !missing.is_empty() {
-        return Err(format!(
+        return Err(crate::lang::tf(
             "필요한 태그가 없어요: {}\n\nAseprite 태그 이름을 Walk_Left, Walk_Right, Front_Idle, Fall_Down으로 맞춰 주세요.",
-            missing.join(", ")
+            &[&missing.join(", ")],
         ));
     }
     Ok(src_tags)
@@ -128,7 +129,7 @@ fn tag_frames(tags: &[(String, usize, usize)]) -> Result<BTreeMap<String, Vec<us
 fn convert_frames(mut frames: Vec<Canvas>, durations: Vec<i64>, src_tags: BTreeMap<String, Vec<usize>>) -> Result<Converted, String> {
     let (w, h) = (frames[0].w, frames[0].h);
     if frames.iter().any(|c| c.w != w || c.h != h) {
-        return Err("프레임 크기가 서로 달라요.".into());
+        return Err(t("프레임 크기가 서로 달라요.").into());
     }
 
     for &i in src_tags.get("Jump").map(Vec::as_slice).unwrap_or(&[]) {
@@ -177,7 +178,7 @@ fn convert_frames(mut frames: Vec<Canvas>, durations: Vec<i64>, src_tags: BTreeM
         }
     }
     if max_x < 0 {
-        return Err("그림이 비어 있어요.".into());
+        return Err(t("그림이 비어 있어요.").into());
     }
     let mut walk_bottom = 0i64;
     for &i in src_tags["Walk_Left"].iter().chain(src_tags["Walk_Right"].iter()) {
@@ -423,7 +424,7 @@ fn encode_png(c: &Canvas) -> Result<Vec<u8>, String> {
         enc.set_depth(png::BitDepth::Eight);
         enc.set_compression(png::Compression::Default);
         let mut writer = enc.write_header().map_err(|e| e.to_string())?;
-        writer.write_image_data(&c.px).map_err(|_| "그림을 저장하지 못했어요.".to_string())?;
+        writer.write_image_data(&c.px).map_err(|_| t("그림을 저장하지 못했어요.").to_string())?;
     }
     Ok(out)
 }

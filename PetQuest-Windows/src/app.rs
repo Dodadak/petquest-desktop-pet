@@ -1,4 +1,5 @@
 
+use crate::lang::t;
 use crate::characters;
 
 #[cfg(cat_interactions)]
@@ -151,6 +152,7 @@ fn seed() -> u64 {
 }
 
 pub fn run() -> Result<(), String> {
+    crate::lang::set(settings::load_language());
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _mutex = CreateMutexW(None, true, w!("Local\\PetQuestDesktopPet")).map_err(|e| e.to_string())?;
@@ -178,7 +180,7 @@ pub fn run() -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         TASKBAR_CREATED.store(RegisterWindowMessageW(w!("TaskbarCreated")), Ordering::Relaxed);
 
-        let renderer = Renderer::new().map_err(|e| format!("Direct2D를 시작하지 못했어요: {e}"))?;
+        let renderer = Renderer::new().map_err(|e| format!("{}: {e}", t("Direct2D를 시작하지 못했어요")))?;
         let main_sprite = Arc::new(Sprite::load(MAIN_JSON, MAIN_PNG)?);
         let folder = settings::characters_folder();
         let _ = std::fs::create_dir_all(&folder);
@@ -346,7 +348,7 @@ impl App {
             }
             Err(e) => {
                 settings::log(&format!("'{id}' 캐릭터를 읽지 못함: {e}"));
-                self.tray.notify("캐릭터를 읽지 못했어요", &format!("'{id}': {e}"));
+                self.tray.notify(t("캐릭터를 읽지 못했어요"), &format!("'{id}': {e}"));
                 None
             }
         }
@@ -484,6 +486,7 @@ impl App {
             saved,
             importing: self.importing,
             autostart: settings::autostart_enabled(),
+            language: crate::lang::current(),
         }
     }
 
@@ -546,10 +549,14 @@ impl App {
                 self.pets.iter_mut().filter(|h| Some(h.id) != keep).for_each(|h| h.pet.start_fade());
             }
             Action::PutAwayFriends => self.pets.iter_mut().skip(1).for_each(|h| h.pet.start_fade()),
+            Action::Language(lang) => {
+                crate::lang::set(lang);
+                settings::save_language(lang);
+            }
             Action::ToggleAutostart => {
                 let on = !settings::autostart_enabled();
                 if !settings::set_autostart(on) {
-                    self.tray.notify("PetQuest", "자동 실행 설정을 바꾸지 못했어요.");
+                    self.tray.notify("PetQuest", t("자동 실행 설정을 바꾸지 못했어요."));
                 }
             }
             Action::OpenFolder => unsafe {
@@ -586,7 +593,7 @@ impl App {
 
 
     fn start_import(&mut self, src: PathBuf) {
-        let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("캐릭터").to_string();
+        let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or(t("캐릭터")).to_string();
         let taken: Vec<String> = self.characters().into_iter().flat_map(|(i, t)| [i, t]).collect();
         let name = characters::unique_name(&stem, &taken);
         self.importing = true;
@@ -644,11 +651,11 @@ impl App {
             if !done.from_folder {
                 characters::remove(&self.location(&done.name), &done.name, false);
             }
-            return Some((format!("'{}' 캐릭터를 가져오지 못했어요", done.name), err));
+            return Some((crate::lang::tf("'{}' 캐릭터를 가져오지 못했어요", &[&done.name]), err));
         }
         self.sprites.remove(&done.name);
         if self.sprite(&done.name).is_none() {
-            return Some((format!("'{}' 캐릭터를 가져오지 못했어요", done.name), "변환한 파일을 읽지 못했어요.".into()));
+            return Some((crate::lang::tf("'{}' 캐릭터를 가져오지 못했어요", &[&done.name]), t("변환한 파일을 읽지 못했어요.").into()));
         }
         let old: Vec<usize> = (0..self.pets.len()).filter(|&i| self.pets[i].pet.character == done.name).collect();
         if old.is_empty() {
@@ -711,7 +718,7 @@ impl App {
         }
         let targets = crate::convert_win::options(&files[0]);
         if targets.is_empty() {
-            self.show_note(pet, "바꿀 수 없는 파일이에요", 2.0);
+            self.show_note(pet, t("바꿀 수 없는 파일이에요"), 2.0);
             return;
         }
         let Some(h) = self.pets.iter_mut().find(|h| h.id == pet) else { return };
@@ -776,7 +783,7 @@ impl App {
         if let Some(h) = self.pet_mut(pet) {
             h.pet.set_menu_open(true);
         }
-        self.show_note(pet, "변환 중…", f64::INFINITY);
+        self.show_note(pet, t("변환 중…"), f64::INFINITY);
         let main = self.main.0 as isize;
         std::thread::spawn(move || {
             crate::convert_win::init_thread();
@@ -807,7 +814,7 @@ impl App {
             }
             crate::convert_win::reveal(first);
         } else {
-            let reason = done.results.iter().find_map(|r| r.as_ref().err().cloned()).unwrap_or_else(|| "변환 실패".into());
+            let reason = done.results.iter().find_map(|r| r.as_ref().err().cloned()).unwrap_or_else(|| t("변환 실패").into());
             self.show_note(done.pet, &reason, 4.0);
         }
     }
@@ -854,9 +861,9 @@ fn perform(action: Action, target: Option<u64>, owner: HWND) {
             }
         }
         Action::Remove(name) => {
-            let text = "캐릭터 폴더에 넣어 둔 원본(.aseprite)도 같이 지워져요. 다른 곳에 있던 원본은 그대로 남아요.";
+            let text = t("캐릭터 폴더에 넣어 둔 원본(.aseprite)도 같이 지워져요. 다른 곳에 있던 원본은 그대로 남아요.");
             let title = with_app(|a| a.title(&name)).unwrap_or_else(|| name.clone());
-            if settings::confirm(&format!("'{title}' 캐릭터를 지울까요?"), text) {
+            if settings::confirm(&crate::lang::tf("'{}' 캐릭터를 지울까요?", &[&title]), text) {
                 with_app(|a| a.remove_character(&name));
             }
         }
@@ -870,8 +877,8 @@ fn perform(action: Action, target: Option<u64>, owner: HWND) {
 }
 
 fn open_file_dialog(owner: HWND) -> Option<PathBuf> {
-    let filter: Vec<u16> = "캐릭터 파일 (*.aseprite, *.ase, *.json)\0*.aseprite;*.ase;*.json\0모든 파일\0*.*\0\0".encode_utf16().collect();
-    let title: Vec<u16> = "캐릭터 가져오기 - 필요한 태그: Walk_Left, Walk_Right, Front_Idle, Fall_Down\0".encode_utf16().collect();
+    let filter: Vec<u16> = format!("{} (*.aseprite, *.ase, *.json)\0*.aseprite;*.ase;*.json\0{}\0*.*\0\0", t("캐릭터 파일"), t("모든 파일")).encode_utf16().collect();
+    let title: Vec<u16> = format!("{} - {}: Walk_Left, Walk_Right, Front_Idle, Fall_Down\0", t("캐릭터 가져오기"), t("필요한 태그")).encode_utf16().collect();
     let mut file = vec![0u16; 2048];
     let mut ofn = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,

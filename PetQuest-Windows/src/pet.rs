@@ -254,7 +254,7 @@ impl Pet {
 
 
     pub fn character_height(&self) -> f64 {
-        140.0 * self.k * (self.sprite.info.stand_height as f64 / 172.0).min(1.0)
+        85.0 * self.k * (self.sprite.info.stand_height as f64 / 172.0).min(1.0)
     }
     pub fn sprite_scale(&self) -> f64 {
         self.character_height() / self.sprite.info.stand_height as f64

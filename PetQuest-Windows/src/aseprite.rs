@@ -1,3 +1,5 @@
+use crate::lang::t;
+
 
 pub struct Sprite {
     pub w: usize,
@@ -67,7 +69,7 @@ impl<'a> Reader<'a> {
 }
 
 fn broken() -> String {
-    "Aseprite 파일이 망가졌거나 읽을 수 없는 형식이에요.".into()
+    t("Aseprite 파일이 망가졌거나 읽을 수 없는 형식이에요.").into()
 }
 
 fn mul_un8(a: i32, b: i32) -> i32 {
@@ -101,7 +103,7 @@ pub fn read(bytes: &[u8]) -> Result<Sprite, String> {
     let mut r = Reader { b: bytes, at: 0 };
     r.skip(4)?;
     if r.u16()? != 0xA5E0 {
-        return Err("Aseprite 파일(.aseprite)이 아니에요.".into());
+        return Err(t("Aseprite 파일(.aseprite)이 아니에요.").into());
     }
     let frame_count = r.u16()? as usize;
     let (w, h) = (r.u16()? as usize, r.u16()? as usize);
@@ -114,7 +116,7 @@ pub fn read(bytes: &[u8]) -> Result<Sprite, String> {
         return Err(broken());
     }
     if w * h > 4096 * 4096 {
-        return Err("그림이 너무 커요.".into());
+        return Err(t("그림이 너무 커요.").into());
     }
     let layer_opacity_valid = flags & 1 != 0;
 

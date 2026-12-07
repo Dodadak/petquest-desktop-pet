@@ -5,7 +5,7 @@
 **내 바탕화면에 사는 작은 친구.**
 바탕화면을 걸어 다니고, 창 위에 올라가고, 창 모서리에서 졸다가 — 글을 쓸 때는 슬쩍 비켜 줘요.
 
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 ![macOS](https://img.shields.io/badge/macOS-000000?style=for-the-badge&logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
@@ -28,7 +28,8 @@
 | 🖐️ **직접 만지기** | 클릭하면 쓰다듬기(💗), 목덜미 잡고 들기, 휙 던지기 — 벽에 부딪히고, 높이서 떨어지면 어질어질해요 |
 | ⌨️ **방해하지 않기** | 글을 쓰는 동안엔 흐려지고, 쓰고 있는 입력 칸은 피해 가요. 투명한 부분은 클릭이 통과하고, 포커스도 뺏지 않아요 |
 | 🎨 **내 캐릭터 넣기** | Aseprite 파일이나 스프라이트 시트를 폴더에 넣기만 하면 추가돼요 |
-| 🔄 **파일 변환기** | 파일을 캐릭터에게 끌어다 주고 원에서 형식을 고르면 끝 — 이미지 형식, 동영상 → GIF, 문서 → PDF, 누끼까지 |
+| 🌐 **4개 언어** | 메뉴와 알림을 한국어 · English · 简体中文 · 日本語 중에서 골라 쓸 수 있어요 |
+| 🔄 **파일 변환기** | 파일을 캐릭터에게 끌어다 주고 원에서 형식을 고르면 끝 — 이미지 형식, 동영상 → GIF, 워드·엑셀·PPT·PDF 변환, PDF ↔ 악보, 배경 제거까지 |
 | 👯 **친구 부르기** | 여러 마리를 동시에 띄우고, 언제든 캐릭터를 바꿀 수 있어요 |
 | 🖥️ **멀티 모니터 · 고해상도** | 모니터마다 다른 배율, 여러 화면, 작업 표시줄 위치까지 맞춰요 |
 | 🪶 **가벼움** | 네이티브 코드, 브라우저 엔진·런타임 없음. 윈도우는 약 6MB짜리 `.exe` 하나 |
@@ -77,8 +78,10 @@
 | **우클릭** | 메뉴 열기 |
 | **트레이 아이콘** (Windows) / **🎧 메뉴 막대** (macOS) | 캐릭터를 찾지 않고 메뉴 열기 |
 
-메뉴: **점프! · 앉기 · 재우기 · 창 올라가기 · 창에 매달리기 · 캐릭터 변경 · 친구 추가 · 들어가기 · 내 캐릭터 · 종료**
+메뉴: **점프! · 앉기 · 재우기 · 창 올라가기 · 창에 매달리기 · 캐릭터 변경 · 친구 추가 · 들어가기 · 내 캐릭터 · 🌐 언어 · 종료**
 (Windows는 **윈도우 시작할 때 자동 실행**도 있어요.)
+
+> 처음엔 영어로 시작하고, 메뉴 → **🌐 Language**에서 언제든 바꿀 수 있어요.
 
 ---
 
@@ -171,12 +174,19 @@ Aseprite 태그 이름을 이렇게 지어 주세요.
 | 이미지 (png, jpg, heic, webp, gif, tiff, bmp) | PNG · JPG · GIF · TIFF · BMP | ✅ | ✅ |
 | | HEIC | ✅ | |
 | | PDF | ✅ | ✅ |
-| | 누끼 (배경 투명 PNG) | ✅ *(macOS 14 이상)* | |
+| | Remove BG (배경 투명 PNG) | ✅ *(macOS 14 이상)* | |
 | 동영상 (mp4, mov, m4v) | GIF *(앞 10초, 480px)* | ✅ | ✅ |
-| 문서 | PDF | txt · md · rtf · html · doc · docx · odt | txt · md |
+| 문서 (txt, md, rtf, html) | PDF | ✅ | txt · md |
+| 워드 · 한글 (doc, docx, odt, rtf, hwp) | PDF · DOCX · TXT | ✅ *([LibreOffice](https://www.libreoffice.org) 필요)* | ✅ *(LibreOffice 필요)* |
+| 엑셀 (xls, xlsx, ods, csv) | PDF · XLSX · CSV | ✅ *(LibreOffice 필요)* | ✅ *(LibreOffice 필요)* |
+| 파워포인트 (ppt, pptx, odp) | PDF · PPTX | ✅ *(LibreOffice 필요)* | ✅ *(LibreOffice 필요)* |
+| PDF | DOCX | ✅ *(LibreOffice 필요)* | ✅ *(LibreOffice 필요)* |
+| | PNG *(모든 페이지)* · TXT | ✅ | |
+| | MuseScore 악보 (`.mscz`) | ✅ *([Audiveris](https://github.com/Audiveris/audiveris/releases) + MuseScore 필요)* | ✅ *(Audiveris + MuseScore 필요)* |
 | MuseScore 악보 (`.mscz`) | PDF | ✅ *(MuseScore 필요)* | ✅ *(MuseScore 필요)* |
 
 > 윈도우에서는 파일이 캐릭터에 직접 닿았을 때 원이 떠요.
+> 한글(HWP)은 옛 HWP 97 파일만 열려요 (LibreOffice 한계). PDF → 악보는 인쇄된 악보를 인식하는 기능이라 손글씨는 안 되고, 결과를 한 번 확인해 주세요.
 
 ---
 
@@ -263,6 +273,7 @@ cargo test
 │   │   ├── main.swift         # 앱, 캐릭터 행동, 창, 메뉴
 │   │   ├── Importer.swift     # Aseprite → PetQuest 그림 변환
 │   │   ├── Converter.swift    # 파일 변환기 + 원 메뉴
+│   │   ├── Lang.swift         # 메뉴 언어 (한/영/중/일)
 │   │   └── DLCPack.swift      # 암호화된 그림 묶음 읽기
 │   ├── Resources/             # 기본 캐릭터 + 앱 아이콘
 │   ├── characters/            # 여기에 캐릭터 파일 넣기 (직접 빌드 시)
@@ -281,6 +292,7 @@ cargo test
     │   ├── importer.rs        # 그림 변환 (macOS와 같은 결과)
     │   ├── convert*.rs        # 파일 변환기 (GIF·PDF 만들기, WIC, Media Foundation)
     │   ├── ring.rs            # 원 메뉴 + 끌어다 놓기
+    │   ├── lang.rs            # 메뉴 언어 (한/영/중/일)
     │   └── ...
     ├── characters/            # 여기에 캐릭터 파일 넣기 (직접 빌드 시)
     ├── assets/                # 기본 캐릭터 + 아이콘

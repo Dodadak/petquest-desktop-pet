@@ -5,7 +5,7 @@
 **A tiny friend that lives on your desktop.**
 It walks around, climbs onto your windows, naps on the edges — and politely gets out of your way while you type.
 
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 ![macOS](https://img.shields.io/badge/macOS-000000?style=for-the-badge&logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
@@ -28,7 +28,8 @@ It walks around, climbs onto your windows, naps on the edges — and politely ge
 | 🖐️ **Hands-on** | Click to pat (💗), grab it by the scruff, toss it across the screen — it bonks off walls and gets dizzy after a big fall |
 | ⌨️ **Stays out of your way** | Fades while you type and steps away from the text field you're using. Transparent pixels are click-through, and it never steals focus |
 | 🎨 **Bring your own character** | Import any Aseprite file or sprite sheet — drop it in a folder and it shows up |
-| 🔄 **File converter** | Drag a file onto your pet, pick a format from the ring, done — images, videos to GIF, documents to PDF, background removal |
+| 🔄 **File converter** | Drag a file onto your pet, pick a format from the ring, done — images, videos to GIF, Word · Excel · PPT · PDF, PDF ↔ sheet music, background removal |
+| 🌐 **4 languages** | Menus and messages in 한국어 · English · 简体中文 · 日本語 — pick one from the menu |
 | 👯 **Make friends** | Run several pets at once and swap characters any time |
 | 🖥️ **Multi-monitor & HiDPI** | Per-monitor scaling, works across displays and taskbar positions |
 | 🪶 **Lightweight** | Native code, no browser engine, no runtime. One ~6 MB `.exe` on Windows |
@@ -77,10 +78,10 @@ Or go to **System Settings → Privacy & Security** and click **Open Anyway**.
 | **Right-click** | Open the menu |
 | **Tray icon** (Windows) / **🎧 menu bar** (macOS) | Open the menu without finding the pet |
 
-From the menu: **Jump · Sit · Sleep · Climb window · Hang from window · Change character · Add friend · Put away · My characters · Quit**
+From the menu: **Jump · Sit · Sleep · Climb window · Hang from window · Change character · Add friend · Put away · My characters · 🌐 Language · Quit**
 (Windows also has **Start with Windows**.)
 
-> The app's interface is currently in Korean.
+> The app starts in English. Change it any time from Menu → **🌐 Language**.
 
 ---
 
@@ -173,12 +174,19 @@ Move the mouse to a format and let go — the pet converts it and shows the new 
 | Images (png, jpg, heic, webp, gif, tiff, bmp) | PNG · JPG · GIF · TIFF · BMP | ✅ | ✅ |
 | | HEIC | ✅ | |
 | | PDF | ✅ | ✅ |
-| | Background removal (transparent PNG) | ✅ *(macOS 14+)* | |
+| | Remove BG (transparent PNG) | ✅ *(macOS 14+)* | |
 | Videos (mp4, mov, m4v) | GIF *(first 10 s, 480 px)* | ✅ | ✅ |
-| Documents | PDF | txt · md · rtf · html · doc · docx · odt | txt · md |
+| Documents (txt, md, rtf, html) | PDF | ✅ | txt · md |
+| Word · HWP (doc, docx, odt, rtf, hwp) | PDF · DOCX · TXT | ✅ *(needs [LibreOffice](https://www.libreoffice.org))* | ✅ *(needs LibreOffice)* |
+| Excel (xls, xlsx, ods, csv) | PDF · XLSX · CSV | ✅ *(needs LibreOffice)* | ✅ *(needs LibreOffice)* |
+| PowerPoint (ppt, pptx, odp) | PDF · PPTX | ✅ *(needs LibreOffice)* | ✅ *(needs LibreOffice)* |
+| PDF | DOCX | ✅ *(needs LibreOffice)* | ✅ *(needs LibreOffice)* |
+| | PNG *(every page)* · TXT | ✅ | |
+| | MuseScore (`.mscz`) | ✅ *(needs [Audiveris](https://github.com/Audiveris/audiveris/releases) + MuseScore)* | ✅ *(needs Audiveris + MuseScore)* |
 | MuseScore (`.mscz`) | PDF | ✅ *(needs MuseScore)* | ✅ *(needs MuseScore)* |
 
 > On Windows the ring opens when the file touches the pet itself.
+> HWP: only old HWP 97 files open (LibreOffice limit). PDF → MuseScore reads printed sheet music, not handwriting — check the result.
 
 ---
 
@@ -265,6 +273,7 @@ This repository ships with the base character only.
 │   │   ├── main.swift         # app, pet behavior, windows, menus
 │   │   ├── Importer.swift     # Aseprite → PetQuest sprite converter
 │   │   ├── Converter.swift    # file converter + drop ring
+│   │   ├── Lang.swift         # menu languages (ko/en/zh/ja)
 │   │   └── DLCPack.swift      # encrypted asset pack reader
 │   ├── Resources/             # base character + app icon
 │   ├── characters/            # drop your characters here (dev build)
@@ -283,6 +292,7 @@ This repository ships with the base character only.
     │   ├── importer.rs        # sprite converter (same output as macOS)
     │   ├── convert*.rs        # file converter (GIF/PDF writers, WIC, Media Foundation)
     │   ├── ring.rs            # drop ring + drag & drop
+    │   ├── lang.rs            # menu languages (ko/en/zh/ja)
     │   └── ...
     ├── characters/            # drop your characters here (dev build)
     ├── assets/                # base character + icon
