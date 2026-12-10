@@ -187,6 +187,7 @@ Move the mouse to a format and let go — the pet converts it and shows the new 
 
 > On Windows the ring opens when the file touches the pet itself.
 > HWP: only old HWP 97 files open (LibreOffice limit). PDF → MuseScore reads printed sheet music, not handwriting — check the result.
+> macOS: if a page can't be read, PDF → MuseScore skips it and joins the rest into one score. Audiveris built from source works too — copy its `app/build/install/app` folder to `~/Applications/Audiveris`.
 
 ---
 

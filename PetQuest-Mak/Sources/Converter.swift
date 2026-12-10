@@ -243,7 +243,11 @@ enum Converter {
     }
 
     static var libreOffice: URL? { app(["LibreOffice.app"], "soffice") }
-    static var audiveris: URL? { app(["Audiveris.app"], "Audiveris") }
+    static var audiveris: URL? {
+        // A source build (gradlew installDist) copied to ~/Applications/Audiveris has no .app wrapper.
+        let built = URL(fileURLWithPath: NSHomeDirectory() + "/Applications/Audiveris/bin/Audiveris")
+        return app(["Audiveris.app"], "Audiveris") ?? (FileManager.default.isExecutableFile(atPath: built.path) ? built : nil)
+    }
 
     static func scratchDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("petquest-\(UUID().uuidString)")
@@ -314,13 +318,173 @@ enum Converter {
         guard let omr = audiveris, let exe = museScore else { throw ConvertError(L("Audiveris와 MuseScore가 필요해요.")) }
         let tmp = try scratchDir()
         defer { try? FileManager.default.removeItem(at: tmp) }
-        _ = try launch(omr, ["-batch", "-export", "-output", tmp.path, "--", src.path])
-        guard let xml = firstFile(in: tmp, ext: "mxl") else { throw ConvertError(L("악보를 인식하지 못했어요.")) } // shortcut: first movement only
-        let out = output(for: src, ext: "mscz")
-        guard try launch(exe, ["-o", out.path, xml.path]) == 0, FileManager.default.fileExists(atPath: out.path) else {
-            throw ConvertError(L("MuseScore가 악보를 만들지 못했어요."))
+        func omrRun(_ dir: URL, _ sheets: [String]) throws -> URL? {
+            _ = try launch(omr, ["-batch", "-export", "-output", dir.path] + sheets + ["--", src.path])
+            return firstFile(in: dir, ext: "mxl")
         }
+        func mscz(_ xml: URL, suffix: String) throws -> URL {
+            let out = output(for: src, ext: "mscz", suffix: suffix)
+            _ = try launch(exe, ["-o", out.path, xml.path]) // MuseScore 4 often aborts (exit 134) after saving, so trust the file instead
+            guard FileManager.default.fileExists(atPath: out.path) else { throw ConvertError(L("MuseScore가 악보를 만들지 못했어요.")) }
+            return out
+        }
+        let all = tmp.appendingPathComponent("all")
+        if let xml = try omrRun(all, []), let out = try? mscz(xml, suffix: "") { return out } // shortcut: first movement only
+
+        // Audiveris drops the whole book when one page fails, so redo the good pages in runs.
+        let log = firstFile(in: all, ext: "log").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        let bad = Set(failedSheets(log))
+        let pages = PDFDocument(url: src)?.pageCount ?? 0
+        guard pages > 0 else { throw ConvertError(L("악보를 인식하지 못했어요.")) }
+        var chunks: [(xml: URL, name: String)] = []
+        // MuseScore can crash on a long OMR result whose halves import fine, so split until it works.
+        func collect(_ r: ClosedRange<Int>) throws {
+            let name = r.count == 1 ? "\(r.lowerBound)" : "\(r.lowerBound)-\(r.upperBound)"
+            let dir = tmp.appendingPathComponent("p\(name)")
+            if let xml = try omrRun(dir, ["-sheets", name]) {
+                let probe = dir.appendingPathComponent("probe.mscz")
+                _ = try launch(exe, ["-o", probe.path, xml.path])
+                if FileManager.default.fileExists(atPath: probe.path) { chunks.append((xml, name)); return }
+            }
+            guard r.count > 1 else { return }
+            let mid = r.lowerBound + r.count / 2
+            try collect(r.lowerBound...(mid - 1))
+            try collect(mid...r.upperBound)
+        }
+        for r in pageRuns(pages, skipping: bad) { try collect(r) }
+        guard !chunks.isEmpty else { throw ConvertError(L("악보를 인식하지 못했어요.")) }
+
+        // Pages read differently get different parts; merging by part name lets MuseScore open them as one score.
+        if chunks.count > 1, let merged = try? mergeScores(chunks.map(\.xml), into: tmp),
+           let out = try? mscz(merged, suffix: "") { return out }
+        return try chunks.map { try mscz($0.xml, suffix: " p\($0.name)") }[0]
+    }
+
+    // The score document inside an .mxl (zip) or a plain MusicXML file.
+    static func musicXML(_ url: URL, scratch: URL) throws -> XMLDocument {
+        var file = url
+        if url.pathExtension.lowercased() == "mxl" {
+            let dir = scratch.appendingPathComponent(UUID().uuidString)
+            _ = try launch(URL(fileURLWithPath: "/usr/bin/ditto"), ["-x", "-k", url.path, dir.path])
+            let all = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+            guard let x = all.first(where: { ["xml", "musicxml"].contains($0.pathExtension.lowercased()) && !$0.path.contains("META-INF") })
+            else { throw ConvertError(L("악보를 인식하지 못했어요.")) }
+            file = x
+        }
+        return try XMLDocument(contentsOf: file, options: [])
+    }
+
+    // Joins partwise MusicXML scores end to end. Parts are matched by name; a part missing from a
+    // score gets empty measures there so every part keeps the same measure count.
+    static func mergeScores(_ files: [URL], into scratch: URL) throws -> URL {
+        let docs = try files.map { try musicXML($0, scratch: scratch) }
+        func el(_ name: String, _ text: String? = nil) -> XMLElement {
+            text.map { XMLElement(name: name, stringValue: $0) } ?? XMLElement(name: name)
+        }
+        func kids(_ e: XMLElement?, _ name: String) -> [XMLElement] { e?.elements(forName: name) ?? [] }
+        func text(_ e: XMLElement, _ path: String) -> String? { (try? e.nodes(forXPath: path))?.first?.stringValue }
+
+        // Part keys in first-seen order: name plus repeat index, so two "Piano" parts stay apart.
+        var keys: [String] = []
+        var heads: [String: XMLElement] = [:]
+        var parts: [[String: XMLElement]] = []
+        for doc in docs {
+            guard let root = doc.rootElement() else { continue }
+            var seen: [String: Int] = [:]
+            var map: [String: XMLElement] = [:]
+            let byId = Dictionary(kids(root, "part").compactMap { p in p.attribute(forName: "id")?.stringValue.map { ($0, p) } }, uniquingKeysWith: { a, _ in a })
+            for sp in kids(kids(root, "part-list").first, "score-part") {
+                let name = text(sp, "part-name") ?? "Part"
+                let n = seen[name, default: 0]; seen[name] = n + 1
+                let key = "\(name)#\(n)"
+                if heads[key] == nil { keys.append(key); heads[key] = sp }
+                if let id = sp.attribute(forName: "id")?.stringValue, let p = byId[id] { map[key] = p }
+            }
+            parts.append(map)
+        }
+        guard let base = docs.first, let root = base.rootElement(), !keys.isEmpty else { throw ConvertError(L("악보를 인식하지 못했어요.")) }
+
+        // Length of a measure in divisions: the furthest point any note, backup or forward reaches.
+        func length(_ m: XMLElement) -> Int {
+            var pos = 0, end = 0
+            for c in m.children?.compactMap({ $0 as? XMLElement }) ?? [] {
+                let d = Int(text(c, "duration") ?? "") ?? 0
+                switch c.name {
+                case "note" where c.elements(forName: "chord").isEmpty: pos += d
+                case "backup": pos -= d
+                case "forward": pos += d
+                default: break
+                }
+                end = max(end, pos)
+            }
+            return end
+        }
+
+        let newList = el("part-list")
+        var newParts: [XMLElement] = []
+        for (i, key) in keys.enumerated() {
+            let id = "P\(i + 1)"
+            let sp = heads[key]!.copy() as! XMLElement
+            sp.attribute(forName: "id")?.stringValue = id
+            newList.addChild(sp)
+            let part = el("part"); part.addAttribute(XMLNode.attribute(withName: "id", stringValue: id) as! XMLNode)
+            // The part's first real attributes (staves, clef), reused where it has to be padded.
+            let firstAttrs = parts.lazy.compactMap { $0[key] }.first.flatMap { kids(kids($0, "measure").first, "attributes").first }
+            for (d, map) in parts.enumerated() {
+                if let p = map[key] {
+                    kids(p, "measure").forEach { part.addChild($0.copy() as! XMLElement) }
+                    continue
+                }
+                // Pad with rests shaped like this score's first part.
+                guard let ref = kids(docs[d].rootElement(), "part").first else { continue }
+                for (j, m) in kids(ref, "measure").enumerated() {
+                    let pad = el("measure")
+                    // Timing (divisions, key, time) follows the reference part; staff layout is this part's own.
+                    let timing = kids(m, "attributes").flatMap { a in ["divisions", "key", "time"].flatMap { a.elements(forName: $0) } }
+                    let layout = j == 0 ? (firstAttrs?.children ?? []).compactMap { $0 as? XMLElement }
+                        .filter { ["staves", "clef", "staff-details"].contains($0.name ?? "") } : []
+                    if !timing.isEmpty || !layout.isEmpty {
+                        let a = el("attributes")
+                        (timing + layout).forEach { a.addChild($0.copy() as! XMLElement) }
+                        pad.addChild(a)
+                    }
+                    // A forward, not a rest: MuseScore crashes on rests of odd OMR lengths but fills gaps itself.
+                    let gap = el("forward"); gap.addChild(el("duration", "\(max(length(m), 1))"))
+                    pad.addChild(gap)
+                    part.addChild(pad)
+                }
+            }
+            for (n, m) in kids(part, "measure").enumerated() {
+                m.removeAttribute(forName: "number")
+                m.addAttribute(XMLNode.attribute(withName: "number", stringValue: "\(n + 1)") as! XMLNode)
+            }
+            newParts.append(part)
+        }
+        kids(root, "part-list").forEach { $0.detach() }
+        kids(root, "part").forEach { $0.detach() }
+        root.addChild(newList)
+        newParts.forEach { root.addChild($0) }
+        let out = scratch.appendingPathComponent("merged.musicxml")
+        try base.xmlData(options: .nodePrettyPrint).write(to: out)
         return out
+    }
+
+    // Sheet numbers Audiveris logged as failed: "... [Book#5] ... Error processing stub".
+    static func failedSheets(_ log: String) -> [Int] {
+        log.split(separator: "\n").filter { $0.contains("Error processing stub") }.compactMap { line in
+            line.range(of: #"#\d+\]"#, options: .regularExpression).flatMap { Int(line[$0].dropFirst().dropLast()) }
+        }
+    }
+
+    // Contiguous page ranges in 1...pages that avoid the skipped pages.
+    static func pageRuns(_ pages: Int, skipping bad: Set<Int>) -> [ClosedRange<Int>] {
+        var runs: [ClosedRange<Int>] = []
+        var start: Int?
+        for p in 1...(pages + 1) {
+            if p <= pages, !bad.contains(p) { start = start ?? p }
+            else if let s = start { runs.append(s...(p - 1)); start = nil }
+        }
+        return runs
     }
 
     static var museScore: URL? { app(["MuseScore 4.app", "MuseScore 3.app", "MuseScore Studio.app", "MuseScore.app"], "mscore") }
@@ -328,7 +492,8 @@ enum Converter {
     static func scoreToPDF(_ src: URL) throws -> URL {
         guard let exe = museScore else { throw ConvertError(L("MuseScore가 설치되어 있지 않아요.")) }
         let out = output(for: src, ext: "pdf")
-        guard try launch(exe, ["-o", out.path, src.path]) == 0, FileManager.default.fileExists(atPath: out.path) else {
+        _ = try launch(exe, ["-o", out.path, src.path]) // MuseScore 4 often aborts (exit 134) after saving, so trust the file instead
+        guard FileManager.default.fileExists(atPath: out.path) else {
             throw ConvertError(L("MuseScore가 PDF를 만들지 못했어요."))
         }
         return out

@@ -187,6 +187,7 @@ Aseprite 태그 이름을 이렇게 지어 주세요.
 
 > 윈도우에서는 파일이 캐릭터에 직접 닿았을 때 원이 떠요.
 > 한글(HWP)은 옛 HWP 97 파일만 열려요 (LibreOffice 한계). PDF → 악보는 인쇄된 악보를 인식하는 기능이라 손글씨는 안 되고, 결과를 한 번 확인해 주세요.
+> macOS: PDF → 악보 변환은 읽지 못하는 페이지를 건너뛰고 나머지를 악보 하나로 합쳐요. Audiveris를 소스로 빌드했다면 `app/build/install/app` 폴더를 `~/Applications/Audiveris`로 복사하면 돼요.
 
 ---
 

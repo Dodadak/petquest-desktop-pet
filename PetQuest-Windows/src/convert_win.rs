@@ -128,8 +128,9 @@ fn pdf_to_score(src: &Path) -> Result<PathBuf, String> {
     let xml = convert::find_ext(&tmp.0, "mxl").ok_or(t("악보를 인식하지 못했어요."))?; // shortcut: first movement only
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("악보");
     let out = convert::unique_path(src.parent().unwrap_or(&downloads()), stem, "mscz");
-    let status = std::process::Command::new(exe).arg("-o").arg(&out).arg(&xml).creation_flags(NO_WINDOW).status().map_err(|e| format!("{}: {e}", t("MuseScore를 실행하지 못했어요")))?;
-    if status.success() && out.is_file() {
+    // MuseScore 4 can abort after saving, so the output file decides success.
+    std::process::Command::new(exe).arg("-o").arg(&out).arg(&xml).creation_flags(NO_WINDOW).status().map_err(|e| format!("{}: {e}", t("MuseScore를 실행하지 못했어요")))?;
+    if out.is_file() {
         Ok(out)
     } else {
         Err(t("MuseScore가 악보를 만들지 못했어요.").into())
@@ -345,8 +346,9 @@ fn score_to_pdf(src: &Path) -> Result<PathBuf, String> {
     let exe = musescore().ok_or(t("MuseScore가 설치되어 있지 않아요."))?;
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("악보");
     let out = convert::unique_path(src.parent().unwrap_or(&downloads()), stem, "pdf");
-    let status = std::process::Command::new(exe).arg("-o").arg(&out).arg(src).creation_flags(NO_WINDOW).status().map_err(|e| format!("{}: {e}", t("MuseScore를 실행하지 못했어요")))?;
-    if status.success() && out.is_file() {
+    // MuseScore 4 can abort after saving, so the output file decides success.
+    std::process::Command::new(exe).arg("-o").arg(&out).arg(src).creation_flags(NO_WINDOW).status().map_err(|e| format!("{}: {e}", t("MuseScore를 실행하지 못했어요")))?;
+    if out.is_file() {
         Ok(out)
     } else {
         Err(t("MuseScore가 PDF를 만들지 못했어요.").into())

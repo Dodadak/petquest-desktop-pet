@@ -187,6 +187,7 @@
 
 > 在 Windows 上，文件需要直接碰到角色才会弹出圆环。
 > HWP 只能打开旧的 HWP 97 文件（LibreOffice 的限制）。PDF → 乐谱识别的是印刷乐谱，不支持手写，请检查结果。
+> macOS：PDF → 乐谱 会跳过无法识别的页面，并把其余部分合并成一份乐谱。如果你是从源码构建的 Audiveris，把 `app/build/install/app` 文件夹复制到 `~/Applications/Audiveris` 即可。
 
 ---
 
